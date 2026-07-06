@@ -2,7 +2,7 @@ import axios from 'axios';
 import { storageService } from './storageService';
 
 // Android Emulator -> 10.0.2.2
-const API_URL = 'http://10.0.2.2:5000';
+const API_URL = process.env.EXPO_PUBLIC_API_URL || 'https://aurafit-ai-uemc.onrender.com';
 
 console.log('================================');
 console.log("******** NEW API FILE LOADED ********");
