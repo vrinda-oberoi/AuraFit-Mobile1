@@ -10,7 +10,11 @@ import {
   Dimensions,
   Platform,
   KeyboardAvoidingView,
+  Alert,
+  ActivityIndicator,
 } from 'react-native';
+import * as ImagePicker from 'expo-image-picker';
+import wardrobeService from '../../services/wardrobeService';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import ScreenContainer from '../../components/ScreenContainer';
@@ -48,18 +52,88 @@ const InputField = ({ label, placeholder, value, onChangeText, halfWidth = false
   </View>
 );
 
-const DropdownField = ({ label, placeholder, halfWidth = false }: any) => (
+const DropdownField = ({ label, placeholder, halfWidth = false, value, onChangeText }: any) => (
   <View style={[styles.inputWrapper, halfWidth && { width: '48%' }]}>
     <Text style={styles.inputLabel}>{label}</Text>
-    <TouchableOpacity style={styles.dropdown}>
-      <Text style={styles.dropdownText}>{placeholder}</Text>
-      <MaterialCommunityIcons name="chevron-down" size={20} color="#9CA3AF" />
-    </TouchableOpacity>
+    <View style={styles.dropdown}>
+      <TextInput
+        style={{flex: 1, color: '#1F2937', fontSize: 14}}
+        placeholder={placeholder}
+        placeholderTextColor="#9CA3AF"
+        value={value}
+        onChangeText={onChangeText}
+      />
+    </View>
   </View>
 );
 
-export default function AddClothingScreen({ navigation }: any) {
-  const [itemName, setItemName] = useState('');
+export default function AddClothingScreen({ route, navigation }: any) {
+  const editingItem = route.params?.editingItem;
+
+  const [itemName, setItemName] = useState(editingItem?.name || '');
+  const [category, setCategory] = useState(editingItem?.category || '');
+  const [color, setColor] = useState(editingItem?.color || '');
+  const [occasion, setOccasion] = useState(editingItem?.occasion || '');
+  const [season, setSeason] = useState(editingItem?.season || '');
+  const [material, setMaterial] = useState(editingItem?.fabric || '');
+  const [pattern, setPattern] = useState(editingItem?.pattern || '');
+  const [sleeve, setSleeve] = useState(editingItem?.sleeve || '');
+  const [fit, setFit] = useState(editingItem?.fit || '');
+  const [brand, setBrand] = useState(editingItem?.brand || '');
+  const [notes, setNotes] = useState(editingItem?.notes || '');
+  const [imageUri, setImageUri] = useState<string | null>(editingItem?.image || null);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+
+  const pickImage = async () => {
+    let result = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ImagePicker.MediaTypeOptions.Images,
+      allowsEditing: true,
+      aspect: [4, 5],
+      quality: 0.8,
+    });
+
+    if (!result.canceled) {
+      setImageUri(result.assets[0].uri);
+    }
+  };
+
+  const handleSave = async () => {
+    if (!itemName || !category || !color) {
+      Alert.alert('Validation Error', 'Please provide an item name, category, and color.');
+      return;
+    }
+    setIsSubmitting(true);
+    try {
+      const payload = {
+        name: itemName,
+        category,
+        color,
+        occasion,
+        season,
+        fabric: material,
+        pattern,
+        sleeve,
+        fit,
+        brand,
+        notes,
+        image: imageUri,
+      };
+
+      if (editingItem) {
+        await wardrobeService.updateClothing(editingItem._id, payload);
+        Alert.alert('Success', 'Item updated successfully!');
+      } else {
+        await wardrobeService.addClothing(payload);
+        Alert.alert('Success', 'Item added to wardrobe!');
+      }
+      
+      navigation.goBack();
+    } catch (error: any) {
+      Alert.alert('Error', error.message || 'Failed to add item');
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
 
   return (
     <ScreenContainer style={styles.container}>
@@ -81,23 +155,27 @@ export default function AddClothingScreen({ navigation }: any) {
         >
           {/* Title Section */}
           <SectionHeader 
-            title="Add New Wardrobe Item" 
-            subtitle="Upload a photo and add details to your item"
+            title={editingItem ? "Edit Wardrobe Item" : "Add New Wardrobe Item"} 
+            subtitle={editingItem ? "Update details for this item" : "Upload a photo and add details to your item"}
           />
 
           {/* Upload Card */}
-          <TouchableOpacity style={styles.uploadCard} activeOpacity={0.7}>
-            <View style={styles.uploadDashedBorder}>
-              <View style={styles.uploadIconCircle}>
-                 <MaterialCommunityIcons name="hanger" size={32} color="#8B5CF6" />
-                 <View style={styles.plusIconBadge}>
-                    <MaterialCommunityIcons name="plus" size={14} color="white" />
-                 </View>
+          <TouchableOpacity style={styles.uploadCard} activeOpacity={0.7} onPress={pickImage}>
+            {imageUri ? (
+              <Image source={{ uri: imageUri }} style={{ width: '100%', height: 200, borderRadius: 16 }} resizeMode="cover" />
+            ) : (
+              <View style={styles.uploadDashedBorder}>
+                <View style={styles.uploadIconCircle}>
+                   <MaterialCommunityIcons name="hanger" size={32} color="#8B5CF6" />
+                   <View style={styles.plusIconBadge}>
+                      <MaterialCommunityIcons name="plus" size={14} color="white" />
+                   </View>
+                </View>
+                <Text style={styles.uploadTitle}>Tap to upload</Text>
+                <Text style={styles.uploadSubtitle}>or drag and drop image here</Text>
+                <Text style={styles.uploadLimit}>JPG, PNG up to 10MB</Text>
               </View>
-              <Text style={styles.uploadTitle}>Tap to upload</Text>
-              <Text style={styles.uploadSubtitle}>or drag and drop image here</Text>
-              <Text style={styles.uploadLimit}>JPG, PNG up to 10MB</Text>
-            </View>
+            )}
           </TouchableOpacity>
 
           {/* Form Card */}
@@ -109,51 +187,33 @@ export default function AddClothingScreen({ navigation }: any) {
               onChangeText={setItemName} 
             />
 
-            <DropdownField label="Category" placeholder="Select category" />
+            <DropdownField label="Category" placeholder="e.g. Tops, Bottoms" value={category} onChangeText={setCategory} />
 
-            <View style={styles.inputWrapper}>
-              <Text style={styles.inputLabel}>Add to Category (optional)</Text>
-              <View style={styles.inlineActionInput}>
-                <TextInput 
-                  style={styles.flexInput} 
-                  placeholder="e.g. White Shirts, Ethnic Wear"
-                  placeholderTextColor="#9CA3AF"
-                />
-                <TouchableOpacity style={styles.addButton}>
-                  <Text style={styles.addButtonText}>Add</Text>
-                </TouchableOpacity>
-              </View>
+            <View style={styles.row}>
+              <DropdownField label="Color" placeholder="e.g. Blue" halfWidth value={color} onChangeText={setColor} />
+              <DropdownField label="Occasion" placeholder="Select occasion" halfWidth value={occasion} onChangeText={setOccasion} />
             </View>
 
             <View style={styles.row}>
-              <View style={[styles.inputWrapper, { width: '48%' }]}>
-                <Text style={styles.inputLabel}>Color</Text>
-                <TouchableOpacity style={styles.dropdown}>
-                  <Text style={styles.dropdownText}>Select color</Text>
-                  <View style={styles.colorIndicator} />
-                </TouchableOpacity>
-              </View>
-              <DropdownField label="Occasion" placeholder="Select occasion" halfWidth />
+              <DropdownField label="Season" placeholder="Select season" halfWidth value={season} onChangeText={setSeason} />
+              <DropdownField label="Material" placeholder="Select material" halfWidth value={material} onChangeText={setMaterial} />
             </View>
 
             <View style={styles.row}>
-              <DropdownField label="Season" placeholder="Select season" halfWidth />
-              <DropdownField label="Material" placeholder="Select material" halfWidth />
+              <DropdownField label="Pattern" placeholder="Select pattern" halfWidth value={pattern} onChangeText={setPattern} />
+              <DropdownField label="Sleeve Length" placeholder="Select sleeve length" halfWidth value={sleeve} onChangeText={setSleeve} />
             </View>
 
             <View style={styles.row}>
-              <DropdownField label="Pattern" placeholder="Select pattern" halfWidth />
-              <DropdownField label="Sleeve Length" placeholder="Select sleeve length" halfWidth />
-            </View>
-
-            <View style={styles.row}>
-              <DropdownField label="Fit" placeholder="Select fit" halfWidth />
+              <DropdownField label="Fit" placeholder="Select fit" halfWidth value={fit} onChangeText={setFit} />
               <View style={[styles.inputWrapper, { width: '48%' }]}>
                 <Text style={styles.inputLabel}>Brand (optional)</Text>
                 <TextInput 
                   style={styles.input} 
                   placeholder="Enter brand name" 
                   placeholderTextColor="#9CA3AF"
+                  value={brand}
+                  onChangeText={setBrand}
                 />
               </View>
             </View>
@@ -166,20 +226,26 @@ export default function AddClothingScreen({ navigation }: any) {
                 placeholderTextColor="#9CA3AF"
                 multiline
                 numberOfLines={4}
+                value={notes}
+                onChangeText={setNotes}
               />
             </View>
           </View>
 
           {/* Action Buttons */}
           <View style={styles.buttonContainer}>
-            <TouchableOpacity activeOpacity={0.8} onPress={() => navigation.navigate('AIReview')}>
+            <TouchableOpacity activeOpacity={0.8} onPress={handleSave} disabled={isSubmitting}>
               <LinearGradient
                 colors={['#8B5CF6', '#D946EF']}
                 start={{ x: 0, y: 0 }}
                 end={{ x: 1, y: 0 }}
-                style={styles.primaryButton}
+                style={[styles.primaryButton, isSubmitting && { opacity: 0.7 }]}
               >
-                <Text style={styles.primaryButtonText}>Save Item</Text>
+                {isSubmitting ? (
+                  <ActivityIndicator color="white" />
+                ) : (
+                  <Text style={styles.primaryButtonText}>Save Item</Text>
+                )}
               </LinearGradient>
             </TouchableOpacity>
 

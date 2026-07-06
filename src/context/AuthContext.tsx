@@ -12,6 +12,9 @@ interface UserProfile {
   bodyType?: string;
   stylePreferences?: string[];
   location?: string;
+  createdAt?: string;
+  age?: number;
+  wardrobeSize?: string;
 }
 
 interface AuthContextType {
@@ -22,6 +25,7 @@ interface AuthContextType {
   login: (email: string, password: string) => Promise<void>;
   signup: (name: string, email: string, password: string) => Promise<void>;
   updateProfile: (profileData: Partial<UserProfile>) => Promise<void>;
+  fetchProfile: () => Promise<void>;
   logout: () => Promise<void>;
 }
 
@@ -42,6 +46,17 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         if (storedToken && storedUser) {
           setToken(storedToken);
           setUser(storedUser);
+          
+          // Fetch latest profile silently in background
+          try {
+            const freshData = await authService.getProfile();
+            if (freshData?.user) {
+              setUser(freshData.user);
+              await storageService.saveUser(freshData.user);
+            }
+          } catch (fetchError) {
+            console.error('Error fetching latest profile in background:', fetchError);
+          }
         }
       } catch (error) {
         console.error('Error restoring session from storage:', error);
@@ -51,6 +66,19 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
     loadSession();
   }, []);
+
+  const fetchProfile = async () => {
+    try {
+      const data = await authService.getProfile();
+      if (data?.user) {
+        setUser(data.user);
+        await storageService.saveUser(data.user);
+      }
+    } catch (error) {
+      console.error('Error fetching profile:', error);
+      throw error;
+    }
+  };
 
   const login = async (email: string, password: string) => {
     try {
@@ -127,6 +155,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         login,
         signup,
         updateProfile,
+        fetchProfile,
         logout,
       }}
     >

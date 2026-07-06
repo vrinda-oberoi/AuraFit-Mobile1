@@ -10,26 +10,22 @@ import {
   FlatList,
   Dimensions,
   Platform,
+  RefreshControl,
+  ActivityIndicator,
 } from 'react-native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
-import { useNavigation } from '@react-navigation/native';
+import { useNavigation, useFocusEffect } from '@react-navigation/native';
 import ScreenContainer from '../../components/ScreenContainer';
 import AppHeader from '../../components/AppHeader';
+import wardrobeService, { ClothingItem } from '../../services/wardrobeService';
 
 const { width } = Dimensions.get('window');
 const SCREEN_PADDING = 20;
 const CARD_RADIUS = 24;
 const COLUMN_SPACING = 16;
 
-// Types
-interface ClothingItem {
-  id: string;
-  name: string;
-  category: string;
-  image: string;
-  isFavorite: boolean;
-}
+const CATEGORIES = ['All', 'Tops', 'Bottoms', 'Dresses', 'Shoes', 'Accessories'];
 
 interface StatProps {
   icon: keyof typeof MaterialCommunityIcons.glyphMap;
@@ -38,19 +34,6 @@ interface StatProps {
   color: string;
 }
 
-// Dummy Data
-const CATEGORIES = ['All', 'Tops', 'Bottoms', 'Dresses', 'Shoes', 'Accessories'];
-
-const WARDROBE_DATA: ClothingItem[] = [
-  { id: '1', name: 'White Sneakers', category: 'Shoes', image: 'https://images.unsplash.com/photo-1560769629-975ec94e6a86?auto=format&fit=crop&q=80&w=300', isFavorite: true },
-  { id: '2', name: 'Silver Jhumka', category: 'Accessories', image: 'https://images.unsplash.com/photo-1635767798638-3e25273a8236?auto=format&fit=crop&q=80&w=300', isFavorite: true },
-  { id: '3', name: 'Black Basic Top', category: 'Tops', image: 'https://images.unsplash.com/photo-1583743814966-8936f5b7be1a?auto=format&fit=crop&q=80&w=300', isFavorite: false },
-  { id: '4', name: 'Brown Trousers', category: 'Bottoms', image: 'https://images.unsplash.com/photo-1594633312681-425c7b97ccd1?auto=format&fit=crop&q=80&w=300', isFavorite: true },
-  { id: '5', name: 'Black Athletic Shoes', category: 'Shoes', image: 'https://images.unsplash.com/photo-1542291026-7eec264c27ff?auto=format&fit=crop&q=80&w=300', isFavorite: false },
-  { id: '6', name: 'Gold Hoop Earrings', category: 'Accessories', image: 'https://images.unsplash.com/photo-1630019051930-475820eb2e16?auto=format&fit=crop&q=80&w=300', isFavorite: true },
-];
-
-// Reusable Components
 const StatsCard = ({ icon, value, label, color }: StatProps) => (
   <View style={styles.statsCard}>
     <View style={[styles.statsIconWrapper, { backgroundColor: `${color}10` }]}>
@@ -95,7 +78,7 @@ const ClothingCard = ({ item }: { item: ClothingItem }) => {
         <Text style={styles.itemCategory}>{item.category}</Text>
       </View>
       <View style={styles.actionRow}>
-        <TouchableOpacity style={styles.actionBtn} onPress={() => navigation.navigate('ClothingDetails')}>
+        <TouchableOpacity style={styles.actionBtn} onPress={() => navigation.navigate('ClothingDetails', { clothingId: item._id, clothingItem: item })}>
           <MaterialCommunityIcons name="eye-outline" size={18} color="#8B5CF6" />
         </TouchableOpacity>
         <TouchableOpacity style={styles.actionBtn}><MaterialCommunityIcons name="pencil-outline" size={18} color="#8B5CF6" /></TouchableOpacity>
@@ -107,6 +90,38 @@ const ClothingCard = ({ item }: { item: ClothingItem }) => {
 
 export default function MyWardrobeScreen({ navigation }: any) {
   const [selectedCategory, setSelectedCategory] = useState('All');
+  const [wardrobeItems, setWardrobeItems] = useState<ClothingItem[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [isRefreshing, setIsRefreshing] = useState(false);
+  const [error, setError] = useState('');
+
+  const fetchWardrobe = async () => {
+    try {
+      setError('');
+      const data = await wardrobeService.getWardrobe();
+      setWardrobeItems(data);
+    } catch (err: any) {
+      setError(err.message || 'Failed to load wardrobe.');
+    } finally {
+      setIsLoading(false);
+      setIsRefreshing(false);
+    }
+  };
+
+  useFocusEffect(
+    React.useCallback(() => {
+      fetchWardrobe();
+    }, [])
+  );
+
+  const handleRefresh = () => {
+    setIsRefreshing(true);
+    fetchWardrobe();
+  };
+
+  const filteredItems = wardrobeItems.filter(item => 
+    selectedCategory === 'All' ? true : item.category === selectedCategory
+  );
 
   return (
     <ScreenContainer style={styles.container}>
@@ -118,7 +133,13 @@ export default function MyWardrobeScreen({ navigation }: any) {
         onAvatarPress={() => navigation.navigate('ProfileTab')}
       />
 
-      <ScrollView showsVerticalScrollIndicator={false} stickyHeaderIndices={[3]}>
+      <ScrollView 
+        showsVerticalScrollIndicator={false} 
+        stickyHeaderIndices={[3]}
+        refreshControl={
+          <RefreshControl refreshing={isRefreshing} onRefresh={handleRefresh} tintColor="#8B5CF6" />
+        }
+      >
         {/* Hero Banner */}
         <LinearGradient
           colors={['#F3E8FF', '#FCE7F3']}
@@ -141,9 +162,9 @@ export default function MyWardrobeScreen({ navigation }: any) {
 
         {/* Stats Section */}
         <View style={styles.statsRow}>
-          <StatsCard icon="tshirt-crew-outline" value="42" label="Total Items" color="#8B5CF6" />
-          <StatsCard icon="view-grid-outline" value="8" label="Categories" color="#3B82F6" />
-          <StatsCard icon="heart-outline" value="12" label="Favorites" color="#EC4899" />
+          <StatsCard icon="tshirt-crew-outline" value={wardrobeItems.length.toString()} label="Total Items" color="#8B5CF6" />
+          <StatsCard icon="view-grid-outline" value={new Set(wardrobeItems.map(i => i.category)).size.toString()} label="Categories" color="#3B82F6" />
+          <StatsCard icon="heart-outline" value={wardrobeItems.filter(i => (i as any).isFavorite).length.toString()} label="Favorites" color="#EC4899" />
         </View>
 
         {/* Search & Filter */}
@@ -184,14 +205,24 @@ export default function MyWardrobeScreen({ navigation }: any) {
 
         {/* Wardrobe Grid */}
         <View style={styles.gridContainer}>
-          <FlatList
-            data={WARDROBE_DATA}
-            renderItem={({ item }) => <ClothingCard item={item} />}
-            keyExtractor={(item) => item.id}
-            numColumns={2}
-            scrollEnabled={false}
-            columnWrapperStyle={styles.columnWrapper}
-          />
+          {isLoading && !isRefreshing ? (
+            <ActivityIndicator size="large" color="#8B5CF6" style={{ marginTop: 40 }} />
+          ) : error ? (
+            <Text style={{ textAlign: 'center', color: '#EC4899', marginTop: 40 }}>{error}</Text>
+          ) : filteredItems.length === 0 ? (
+            <Text style={{ textAlign: 'center', color: '#9CA3AF', marginTop: 40 }}>
+              {selectedCategory === 'All' ? "Your wardrobe is empty. Add some clothes!" : `No clothes found in ${selectedCategory}.`}
+            </Text>
+          ) : (
+            <FlatList
+              data={filteredItems}
+              renderItem={({ item }) => <ClothingCard item={item} />}
+              keyExtractor={(item) => item._id}
+              numColumns={2}
+              scrollEnabled={false}
+              columnWrapperStyle={styles.columnWrapper}
+            />
+          )}
         </View>
 
         <View style={{ height: 120 }} />

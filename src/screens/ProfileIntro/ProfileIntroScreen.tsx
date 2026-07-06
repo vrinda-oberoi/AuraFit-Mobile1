@@ -11,10 +11,21 @@ import {
 import { LinearGradient } from 'expo-linear-gradient';
 import { MaterialCommunityIcons, Ionicons } from '@expo/vector-icons';
 import ScreenContainer from '../../components/ScreenContainer';
+import { useAuth } from '../../context/AuthContext';
 
 const { width, height } = Dimensions.get('window');
 
 const ProfileIntroScreen = ({ navigation }: any) => {
+  const { user, fetchProfile } = useAuth();
+
+  React.useEffect(() => {
+    if (!user) {
+      fetchProfile().catch(console.error);
+    }
+  }, [user, fetchProfile]);
+
+  const firstName = user?.name ? user.name.split(' ')[0] : null;
+
   return (
     <View style={styles.container}>
       <LinearGradient
@@ -64,8 +75,8 @@ const ProfileIntroScreen = ({ navigation }: any) => {
             {/* Personalized Welcome Text */}
             <View style={styles.welcomeSection}>
               <Text style={styles.greeting}>
-                <Text style={styles.textPurple}>Hi, </Text>
-                <Text style={styles.textPink}>Vrinda</Text>
+                <Text style={styles.textPurple}>Hi{firstName ? ', ' : ''}</Text>
+                {firstName && <Text style={styles.textPink}>{firstName}</Text>}
                 <Text> 👋</Text>
               </Text>
               

@@ -14,6 +14,7 @@ import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import ScreenContainer from '../../components/ScreenContainer';
 import AppHeader from '../../components/AppHeader';
+import { useAuth } from '../../context/AuthContext';
 
 const { width } = Dimensions.get('window');
 const SCREEN_PADDING = 24;
@@ -98,6 +99,9 @@ const DonutChart = ({ size, strokeWidth, data }: { size: number; strokeWidth: nu
 
 
 export default function AuraFitDashboard({ navigation }: any) {
+  const { user } = useAuth();
+  const firstName = user?.name?.split(' ')[0] || 'Friend';
+
   return (
     <ScreenContainer style={styles.container}>
       <AppHeader
@@ -120,7 +124,7 @@ export default function AuraFitDashboard({ navigation }: any) {
           style={styles.heroBanner}
         >
           <View style={styles.heroContent}>
-            <Text style={styles.heroGreeting}>Good Morning, Vrinda! ✨</Text>
+            <Text style={styles.heroGreeting}>Good Morning, {firstName}! ✨</Text>
             <Text style={styles.heroTitle}>What's the plan for today?</Text>
             <Text style={styles.heroSubtitle}>Let AI help you look your best, every day.</Text>
             <TouchableOpacity style={styles.heroCta} onPress={() => navigation.navigate('GenerateTab')}>
@@ -217,7 +221,7 @@ export default function AuraFitDashboard({ navigation }: any) {
         {/* Quick Actions */}
         <SectionTitle title="Quick Actions" />
         <View style={styles.quickActionGrid}>
-          <QuickActionCard icon="sparkles" title="Generate Outfit" color="#8B5CF6" onPress={() => navigation.navigate('GenerateTab')} />
+          <QuickActionCard icon="star-four-points" title="Generate Outfit" color="#8B5CF6" onPress={() => navigation.navigate('GenerateTab')} />
           <QuickActionCard icon="wardrobe" title="My Wardrobe" color="#EC4899" onPress={() => navigation.navigate('WardrobeTab')} />
           <QuickActionCard icon="calendar-week" title="Weekly Planner" color="#FBBF24" onPress={() => navigation.navigate('PlannerTab')} />
           <QuickActionCard icon="history" title="Outfit History" color="#3B82F6" onPress={() => navigation.navigate('OutfitHistory')} />

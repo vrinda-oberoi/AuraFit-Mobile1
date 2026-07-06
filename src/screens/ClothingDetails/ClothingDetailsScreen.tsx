@@ -8,7 +8,9 @@ import {
   Image,
   Dimensions,
   Platform,
+  Alert,
 } from 'react-native';
+import wardrobeService, { ClothingItem } from '../../services/wardrobeService';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import ScreenContainer from '../../components/ScreenContainer';
@@ -29,20 +31,7 @@ interface DetailItem {
   percentage?: number;
 }
 
-const AI_DETAILS: DetailItem[] = [
-  { icon: 'view-grid-outline', label: 'Category', value: 'Shirt' },
-  { icon: 'tshirt-v', label: 'Sleeve Length', value: 'Full Sleeve' },
-  { icon: 'palette-outline', label: 'Color', value: '', type: 'color', colors: ['#C4B5FD', '#DDD6FE', '#FFFFFF'] },
-  { icon: 'format-vertical-align-top', label: 'Neck Type', value: 'Collared' },
-  { icon: 'texture', label: 'Material', value: 'Cotton Blend' },
-  { icon: 'tshirt-crew-outline', label: 'Fit', value: 'Oversized' },
-  { icon: 'format-list-bulleted-type', label: 'Pattern', value: 'Solid' },
-  { icon: 'star-outline', label: 'Style', value: 'Casual' },
-  { icon: 'tag-outline', label: 'Brand', value: 'H&M' },
-  { icon: 'calendar-outline', label: 'Occasion', value: 'Daily Wear' },
-  { icon: 'weather-sunny', label: 'Season', value: 'Spring, Summer' },
-  { icon: 'star-outline', label: 'Confidence', value: '95%', type: 'confidence', percentage: 95 },
-];
+// We will generate AI_DETAILS dynamically inside the component based on the item data
 
 // --- Reusable Components ---
 
@@ -78,7 +67,56 @@ const DetailRow = ({ item }: { item: DetailItem }) => (
   </View>
 );
 
-export default function ClothingDetailsScreen({ navigation }: any) {
+export default function ClothingDetailsScreen({ route, navigation }: any) {
+  const item: ClothingItem = route.params?.clothingItem;
+
+  if (!item) {
+    return (
+      <ScreenContainer style={styles.container}>
+        <AppHeader showBack={true} onBackPress={() => navigation.goBack()} />
+        <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center' }}>
+          <Text>Item not found.</Text>
+        </View>
+      </ScreenContainer>
+    );
+  }
+
+  const handleDelete = () => {
+    Alert.alert(
+      "Delete Clothing",
+      "Are you sure you want to delete this item?",
+      [
+        { text: "Cancel", style: "cancel" },
+        { 
+          text: "Delete", 
+          style: "destructive",
+          onPress: async () => {
+            try {
+              await wardrobeService.deleteClothing(item._id);
+              navigation.goBack();
+            } catch (error: any) {
+              Alert.alert("Error", error.message || "Failed to delete item");
+            }
+          }
+        }
+      ]
+    );
+  };
+
+  const AI_DETAILS: DetailItem[] = [
+    { icon: 'view-grid-outline', label: 'Category', value: item.category || 'N/A' },
+    { icon: 'palette-outline', label: 'Color', value: item.color || 'N/A' },
+    { icon: 'tshirt-v', label: 'Sleeve Length', value: item.sleeve || 'N/A' },
+    { icon: 'format-vertical-align-top', label: 'Neck Type', value: item.neck || 'N/A' },
+    { icon: 'texture', label: 'Material', value: item.fabric || 'N/A' },
+    { icon: 'tshirt-crew-outline', label: 'Fit', value: item.fit || 'N/A' },
+    { icon: 'format-list-bulleted-type', label: 'Pattern', value: item.pattern || 'N/A' },
+    { icon: 'star-outline', label: 'Style', value: item.style || 'N/A' },
+    { icon: 'tag-outline', label: 'Brand', value: item.brand || 'N/A' },
+    { icon: 'calendar-outline', label: 'Occasion', value: item.occasion || 'N/A' },
+    { icon: 'weather-sunny', label: 'Season', value: item.season || 'N/A' },
+  ];
+
   return (
     <ScreenContainer style={styles.container}>
       <AppHeader
@@ -95,12 +133,12 @@ export default function ClothingDetailsScreen({ navigation }: any) {
         {/* Image Gallery */}
         <View style={styles.galleryContainer}>
           <Image 
-            source={{ uri: 'https://images.unsplash.com/photo-1598033129183-c4f50c7176c8?auto=format&fit=crop&q=80&w=800' }} 
+            source={{ uri: item.image || 'https://via.placeholder.com/800' }} 
             style={styles.mainImage}
             resizeMode="cover"
           />
           <View style={styles.paginationBadge}>
-            <Text style={styles.paginationText}>1 / 4</Text>
+            <Text style={styles.paginationText}>1 / 1</Text>
           </View>
           <View style={styles.indicatorContainer}>
             <View style={[styles.indicator, styles.indicatorActive]} />
@@ -113,16 +151,18 @@ export default function ClothingDetailsScreen({ navigation }: any) {
         {/* Item Info Header */}
         <View style={styles.infoRow}>
           <View style={styles.infoText}>
-            <Text style={styles.itemName}>Lilac Oversized Shirt</Text>
+            <Text style={styles.itemName}>{item.name}</Text>
             <View style={styles.badgeRow}>
               <View style={styles.categoryBadge}>
                 <MaterialCommunityIcons name="tshirt-crew" size={12} color="#8B5CF6" />
-                <Text style={styles.categoryText}>Top Wear</Text>
+                <Text style={styles.categoryText}>{item.category || 'Clothing'}</Text>
               </View>
-              <View style={styles.favoriteBadge}>
-                 <MaterialCommunityIcons name="heart" size={12} color="#EC4899" />
-                 <Text style={styles.favoriteText}>Favorite</Text>
-              </View>
+              {(item as any).isFavorite && (
+                <View style={styles.favoriteBadge}>
+                   <MaterialCommunityIcons name="heart" size={12} color="#EC4899" />
+                   <Text style={styles.favoriteText}>Favorite</Text>
+                </View>
+              )}
             </View>
           </View>
           
@@ -172,17 +212,17 @@ export default function ClothingDetailsScreen({ navigation }: any) {
             </TouchableOpacity>
           </View>
           <Text style={styles.notesText}>
-            Perfect for casual outings and college looks.
+            {item.notes || 'No notes added for this item.'}
           </Text>
         </View>
 
         {/* Bottom Actions */}
         <View style={styles.actionRow}>
-          <TouchableOpacity style={styles.deleteBtn}>
+          <TouchableOpacity style={styles.deleteBtn} onPress={handleDelete}>
             <MaterialCommunityIcons name="trash-can-outline" size={20} color="#EC4899" />
             <Text style={styles.deleteBtnText}>Delete Item</Text>
           </TouchableOpacity>
-          <TouchableOpacity activeOpacity={0.8}>
+          <TouchableOpacity activeOpacity={0.8} onPress={() => navigation.navigate('AddClothing', { editingItem: item })}>
             <LinearGradient
               colors={['#8B5CF6', '#D946EF']}
               start={{ x: 0, y: 0 }}

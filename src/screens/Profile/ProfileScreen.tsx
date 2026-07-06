@@ -131,7 +131,7 @@ export default function ProfileScreen({ navigation }: any) {
               </View>
               <View style={styles.infoRow}>
                 <MaterialCommunityIcons name="calendar-outline" size={14} color="#9CA3AF" />
-                <Text style={styles.infoText}>Joined recently</Text>
+                <Text style={styles.infoText}>{user?.createdAt ? `Joined ${new Date(user.createdAt).toLocaleDateString()}` : 'Joined recently'}</Text>
               </View>
             </View>
           </View>
@@ -142,7 +142,7 @@ export default function ProfileScreen({ navigation }: any) {
           <ProfileStat icon="tshirt-crew-outline" value="24" label="Total Items" color="#8B5CF6" />
           <ProfileStat icon="heart-outline" value="9" label="Saved Outfits" color="#EC4899" />
           <ProfileStat icon="calendar-check-outline" value="5" label="Planned Outfits" color="#F59E0B" />
-          <ProfileStat icon="sparkles-outline" value="21" label="Outfits Generated" color="#3B82F6" />
+          <ProfileStat icon="star-four-points-outline" value="21" label="Outfits Generated" color="#3B82F6" />
         </View>
 
         {/* Body Measurements Section */}

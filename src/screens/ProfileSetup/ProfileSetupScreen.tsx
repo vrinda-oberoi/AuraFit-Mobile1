@@ -28,7 +28,18 @@ const ProfileSetupScreen = ({ navigation }: any) => {
   const [wardrobeSize, setWardrobeSize] = useState('');
   const [selectedColors, setSelectedColors] = useState<string[]>(['#8F6BFF', '#E5A3F6']);
   const [localLoading, setLocalLoading] = useState(false);
-  const { updateProfile } = useAuth();
+  const { updateProfile, user } = useAuth();
+
+  React.useEffect(() => {
+    if (user) {
+      if (user.name) setName(user.name);
+      if (user.age) setAge(String(user.age));
+      if (user.height) setHeightValue(String(user.height));
+      if (user.bodyType) setSelectedBodyType(user.bodyType);
+      if (user.wardrobeSize) setWardrobeSize(user.wardrobeSize);
+      if (user.stylePreferences && user.stylePreferences.length > 0) setSelectedColors(user.stylePreferences);
+    }
+  }, [user]);
 
   const bodyTypes = [
     { id: 'Slim', label: 'Slim', icon: 'human-female' },
@@ -59,9 +70,12 @@ const ProfileSetupScreen = ({ navigation }: any) => {
   const handleContinue = async () => {
     setLocalLoading(true);
     try {
-      const profileData = {
+      const profileData: any = {
+        name: name.trim() || undefined,
+        age: age ? Number(age) : undefined,
         height: heightValue ? Number(heightValue) : undefined,
         bodyType: selectedBodyType,
+        wardrobeSize: wardrobeSize,
         stylePreferences: selectedColors,
       };
       await updateProfile(profileData);
@@ -137,12 +151,16 @@ const ProfileSetupScreen = ({ navigation }: any) => {
                     <MaterialCommunityIcons name="calendar-outline" size={18} color="#8F6BFF" />
                     <Text style={styles.fieldLabel}>Age</Text>
                   </View>
-                  <TouchableOpacity style={styles.dropdownWrapper}>
-                    <Text style={[styles.inputText, !age && { color: '#A0A0A0' }]}>
-                      {age || 'Select your age'}
-                    </Text>
-                    <Ionicons name="chevron-down" size={18} color="#4A2A73" />
-                  </TouchableOpacity>
+                  <View style={styles.inputWrapper}>
+                    <TextInput
+                      style={styles.input}
+                      placeholder="Enter age"
+                      placeholderTextColor="#A0A0A0"
+                      keyboardType="numeric"
+                      value={age}
+                      onChangeText={setAge}
+                    />
+                  </View>
                 </View>
                 <View style={[styles.fieldSection, { flex: 1, marginLeft: 8 }]}>
                   <View style={styles.labelRow}>
@@ -195,12 +213,15 @@ const ProfileSetupScreen = ({ navigation }: any) => {
                   <MaterialCommunityIcons name="tshirt-crew-outline" size={18} color="#8F6BFF" />
                   <Text style={styles.fieldLabel}>Wardrobe Size</Text>
                 </View>
-                <TouchableOpacity style={styles.dropdownWrapper}>
-                  <Text style={[styles.inputText, !wardrobeSize && { color: '#A0A0A0' }]}>
-                    {wardrobeSize || 'Select your size'}
-                  </Text>
-                  <Ionicons name="chevron-down" size={18} color="#4A2A73" />
-                </TouchableOpacity>
+                <View style={styles.inputWrapper}>
+                  <TextInput
+                    style={styles.input}
+                    placeholder="e.g. Medium, Large, 50 items"
+                    placeholderTextColor="#A0A0A0"
+                    value={wardrobeSize}
+                    onChangeText={setWardrobeSize}
+                  />
+                </View>
               </View>
 
               {/* Favorite Colors */}

@@ -1,11 +1,14 @@
 import api from './api';
 
 export interface UpdateProfileData {
+  name?: string;
   height?: number;
   weight?: number;
   bodyType?: string;
   stylePreferences?: string[];
   location?: string;
+  age?: number;
+  wardrobeSize?: string;
 }
 
 export const authService = {
@@ -44,6 +47,19 @@ export const authService = {
       return response.data;
     } catch (error: any) {
       const message = error.response?.data?.message || 'Failed to update style profile.';
+      throw new Error(message);
+    }
+  },
+
+  /**
+   * Get user profile details
+   */
+  async getProfile() {
+    try {
+      const response = await api.get('/api/users/profile');
+      return response.data;
+    } catch (error: any) {
+      const message = error.response?.data?.message || 'Failed to get profile.';
       throw new Error(message);
     }
   }

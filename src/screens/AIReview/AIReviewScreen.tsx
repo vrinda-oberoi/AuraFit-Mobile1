@@ -25,7 +25,7 @@ const CARD_RADIUS = 24;
 const AnalysisStepper = ({ currentStep }: { currentStep: number }) => {
   const steps = [
     { id: 1, label: 'Upload', icon: 'upload' },
-    { id: 2, label: 'AI Analyze', icon: 'sparkles' },
+    { id: 2, label: 'AI Analyze', icon: 'star-four-points' },
     { id: 3, label: 'Review', icon: 'pencil' },
     { id: 4, label: 'Save', icon: 'check' },
   ];
