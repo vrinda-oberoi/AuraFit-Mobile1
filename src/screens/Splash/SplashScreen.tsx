@@ -8,16 +8,25 @@ import {
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import ScreenContainer from '../../components/ScreenContainer';
+import { useAuth } from '../../context/AuthContext';
 
 const { width, height } = Dimensions.get('window');
 
 const SplashScreen = ({ navigation }: any) => {
+  const { isAuthenticated, isLoading } = useAuth();
+
   useEffect(() => {
-    const timer = setTimeout(() => {
-      navigation.replace('Welcome');
-    }, 2000);
-    return () => clearTimeout(timer);
-  }, [navigation]);
+    if (!isLoading) {
+      const timer = setTimeout(() => {
+        if (isAuthenticated) {
+          navigation.replace('MainTabs');
+        } else {
+          navigation.replace('Welcome');
+        }
+      }, 2000);
+      return () => clearTimeout(timer);
+    }
+  }, [isLoading, isAuthenticated, navigation]);
 
   return (
     <View style={styles.container}>

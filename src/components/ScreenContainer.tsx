@@ -48,7 +48,7 @@ export default function ScreenContainer({
 
   return (
     <SafeAreaView style={containerStyle} edges={['top', 'left', 'right']}>
-      <StatusBar style="dark" backgroundColor={backgroundColor} translucent />
+      <StatusBar style="dark" {...{ backgroundColor } as any} translucent />
       {keyboardAvoiding ? (
         <KeyboardAvoidingView
           behavior={Platform.OS === 'ios' ? 'padding' : 'height'}

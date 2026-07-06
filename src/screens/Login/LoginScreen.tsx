@@ -10,10 +10,14 @@ import {
   ScrollView,
   KeyboardAvoidingView,
   Platform,
+  Alert,
+  ActivityIndicator,
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { MaterialCommunityIcons, Ionicons, FontAwesome5 } from '@expo/vector-icons';
 import ScreenContainer from '../../components/ScreenContainer';
+import { useAuth } from '../../context/AuthContext';
+import { storageService } from '../../services/storageService';
 
 const { width, height } = Dimensions.get('window');
 
@@ -21,6 +25,29 @@ const LoginScreen = ({ navigation }: any) => {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [isPasswordVisible, setIsPasswordVisible] = useState(false);
+  const [localLoading, setLocalLoading] = useState(false);
+  const { login } = useAuth();
+
+  const handleLogin = async () => {
+    if (!email.trim() || !password) {
+      Alert.alert('Validation Error', 'Please enter email and password.');
+      return;
+    }
+    setLocalLoading(true);
+    try {
+      await login(email.trim(), password);
+      const storedUser = await storageService.loadUser();
+      if (storedUser?.profileCompleted) {
+        navigation.replace('MainTabs');
+      } else {
+        navigation.replace('ProfileIntro');
+      }
+    } catch (error: any) {
+      Alert.alert('Login Error', error.message || 'Invalid email or password.');
+    } finally {
+      setLocalLoading(false);
+    }
+  };
 
   return (
     <KeyboardAvoidingView
@@ -120,26 +147,37 @@ const LoginScreen = ({ navigation }: any) => {
                 </View>
               </View>
 
-              <TouchableOpacity style={styles.forgotPassword}>
+              <TouchableOpacity 
+                style={styles.forgotPassword}
+                onPress={() => Alert.alert('Action Unavailable', 'Password recovery is not supported on the backend. Please register a new account.')}
+              >
                 <Text style={styles.forgotPasswordText}>Forgot Password?</Text>
               </TouchableOpacity>
             </View>
 
             {/* Action Buttons */}
             <View style={styles.buttonSection}>
-              <TouchableOpacity activeOpacity={0.8} onPress={() => navigation.navigate('ProfileIntro')}>
+              <TouchableOpacity activeOpacity={0.8} onPress={handleLogin} disabled={localLoading}>
                 <LinearGradient
                   colors={['#8F6BFF', '#D18BFF']}
                   start={{ x: 0, y: 0 }}
                   end={{ x: 1, y: 0 }}
-                  style={styles.primaryButton}
+                  style={[styles.primaryButton, localLoading && { opacity: 0.8 }]}
                 >
                   <Text style={styles.primaryButtonText}>Login</Text>
-                  <Ionicons name="arrow-forward" size={20} color="#FFFFFF" />
+                  {localLoading ? (
+                    <ActivityIndicator size="small" color="#FFFFFF" />
+                  ) : (
+                    <Ionicons name="arrow-forward" size={20} color="#FFFFFF" />
+                  )}
                 </LinearGradient>
               </TouchableOpacity>
 
-              <TouchableOpacity style={styles.googleButton} activeOpacity={0.7} onPress={() => navigation.navigate('ProfileIntro')}>
+              <TouchableOpacity 
+                style={styles.googleButton} 
+                activeOpacity={0.7} 
+                onPress={() => Alert.alert('Action Unavailable', 'Google Sign-In is not supported on the backend. Please log in with your email and password.')}
+              >
                 <View style={styles.googleIconContainer}>
                   <FontAwesome5 name="google" size={18} color="#EA4335" />
                 </View>

@@ -10,10 +10,13 @@ import {
   ScrollView,
   KeyboardAvoidingView,
   Platform,
+  Alert,
+  ActivityIndicator,
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { MaterialCommunityIcons, Ionicons, Feather } from '@expo/vector-icons';
 import ScreenContainer from '../../components/ScreenContainer';
+import { useAuth } from '../../context/AuthContext';
 
 const { width, height } = Dimensions.get('window');
 
@@ -24,6 +27,8 @@ const ProfileSetupScreen = ({ navigation }: any) => {
   const [selectedBodyType, setSelectedBodyType] = useState('Athletic');
   const [wardrobeSize, setWardrobeSize] = useState('');
   const [selectedColors, setSelectedColors] = useState<string[]>(['#8F6BFF', '#E5A3F6']);
+  const [localLoading, setLocalLoading] = useState(false);
+  const { updateProfile } = useAuth();
 
   const bodyTypes = [
     { id: 'Slim', label: 'Slim', icon: 'human-female' },
@@ -48,6 +53,23 @@ const ProfileSetupScreen = ({ navigation }: any) => {
       setSelectedColors(selectedColors.filter((c) => c !== color));
     } else if (selectedColors.length < 5) {
       setSelectedColors([...selectedColors, color]);
+    }
+  };
+
+  const handleContinue = async () => {
+    setLocalLoading(true);
+    try {
+      const profileData = {
+        height: heightValue ? Number(heightValue) : undefined,
+        bodyType: selectedBodyType,
+        stylePreferences: selectedColors,
+      };
+      await updateProfile(profileData);
+      navigation.replace('MainTabs');
+    } catch (error: any) {
+      Alert.alert('Profile Setup Error', error.message || 'Something went wrong.');
+    } finally {
+      setLocalLoading(false);
     }
   };
 
@@ -203,15 +225,19 @@ const ProfileSetupScreen = ({ navigation }: any) => {
               </View>
 
               {/* Continue Button */}
-              <TouchableOpacity activeOpacity={0.8} style={styles.buttonShadow} onPress={() => navigation.navigate('MainTabs')}>
+              <TouchableOpacity activeOpacity={0.8} style={styles.buttonShadow} onPress={handleContinue} disabled={localLoading}>
                 <LinearGradient
                   colors={['#8F6BFF', '#D18BFF']}
                   start={{ x: 0, y: 0 }}
                   end={{ x: 1, y: 0 }}
-                  style={styles.primaryButton}
+                  style={[styles.primaryButton, localLoading && { opacity: 0.8 }]}
                 >
                   <Text style={styles.buttonText}>Continue</Text>
-                  <Ionicons name="arrow-forward" size={20} color="#FFFFFF" />
+                  {localLoading ? (
+                    <ActivityIndicator size="small" color="#FFFFFF" />
+                  ) : (
+                    <Ionicons name="arrow-forward" size={20} color="#FFFFFF" />
+                  )}
                 </LinearGradient>
               </TouchableOpacity>
             </View>

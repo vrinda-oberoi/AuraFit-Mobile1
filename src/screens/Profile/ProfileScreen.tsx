@@ -13,6 +13,7 @@ import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import ScreenContainer from '../../components/ScreenContainer';
 import AppHeader from '../../components/AppHeader';
+import { useAuth } from '../../context/AuthContext';
 
 const { width } = Dimensions.get('window');
 const SCREEN_PADDING = 20;
@@ -67,6 +68,8 @@ const QuickActionCard = ({ icon, label, onPress }: { icon: any; label: string; o
 // --- Main Screen ---
 
 export default function ProfileScreen({ navigation }: any) {
+  const { user } = useAuth();
+
   return (
     <ScreenContainer style={styles.container}>
       <AppHeader
@@ -85,7 +88,7 @@ export default function ProfileScreen({ navigation }: any) {
             <Text style={styles.pageTitle}>Your Profile</Text>
             <Text style={styles.pageSubtitle}>Manage your personal info and preferences</Text>
           </View>
-          <TouchableOpacity style={styles.editBtn}>
+          <TouchableOpacity style={styles.editBtn} onPress={() => navigation.navigate('Settings')}>
             <MaterialCommunityIcons name="pencil-outline" size={16} color="#8B5CF6" />
             <Text style={styles.editBtnText}>Edit Profile</Text>
           </TouchableOpacity>
@@ -104,7 +107,7 @@ export default function ProfileScreen({ navigation }: any) {
           </View>
           
           <View style={styles.userInfo}>
-            <Text style={styles.userName}>Vrinda Oberoi</Text>
+            <Text style={styles.userName}>{user?.name || 'AuraFit User'}</Text>
             <View style={styles.badgeContainer}>
               <LinearGradient
                 colors={['#8B5CF6', '#D946EF']}
@@ -120,15 +123,15 @@ export default function ProfileScreen({ navigation }: any) {
             <View style={styles.contactInfo}>
               <View style={styles.infoRow}>
                 <MaterialCommunityIcons name="email-outline" size={14} color="#9CA3AF" />
-                <Text style={styles.infoText}>vrinda.oberoi@gmail.com</Text>
+                <Text style={styles.infoText}>{user?.email || 'Not Set'}</Text>
               </View>
               <View style={styles.infoRow}>
                 <MaterialCommunityIcons name="map-marker-outline" size={14} color="#9CA3AF" />
-                <Text style={styles.infoText}>Delhi, India</Text>
+                <Text style={styles.infoText}>{user?.location || 'Not Set'}</Text>
               </View>
               <View style={styles.infoRow}>
                 <MaterialCommunityIcons name="calendar-outline" size={14} color="#9CA3AF" />
-                <Text style={styles.infoText}>Joined on 12 March 2025</Text>
+                <Text style={styles.infoText}>Joined recently</Text>
               </View>
             </View>
           </View>
@@ -147,13 +150,13 @@ export default function ProfileScreen({ navigation }: any) {
           <SectionHeader 
             title="Body Measurements" 
             rightElement={
-              <TouchableOpacity><Text style={styles.updateText}>Update</Text></TouchableOpacity>
+              <TouchableOpacity onPress={() => navigation.navigate('ProfileSetup')}><Text style={styles.updateText}>Update</Text></TouchableOpacity>
             }
           />
           <View style={styles.measurementsGrid}>
-            <BodyMeasurementItem icon="ruler" label="Height" value="5'4\" subValue="162 cm" />
-            <BodyMeasurementItem icon="weight-kilogram" label="Weight" value="52 kg" />
-            <BodyMeasurementItem icon="human-female" label="Body Type" value="Athletic" />
+            <BodyMeasurementItem icon="ruler" label="Height" value={user?.height ? `${user.height} cm` : 'Not Set'} />
+            <BodyMeasurementItem icon="weight-kilogram" label="Weight" value={user?.weight ? `${user.weight} kg` : 'Not Set'} />
+            <BodyMeasurementItem icon="human-female" label="Body Type" value={user?.bodyType || 'Not Set'} />
             <BodyMeasurementItem icon="tape-measure" label="Fit Preference" value="Regular" />
           </View>
         </View>
@@ -167,17 +170,25 @@ export default function ProfileScreen({ navigation }: any) {
             }
           />
           <View style={styles.chipsContainer}>
-            <PreferenceChip label="Minimal" icon="star-outline" />
-            <PreferenceChip label="Trendy" icon="fire" />
-            <PreferenceChip label="Casual" icon="tshirt-crew-outline" />
-            <PreferenceChip label="Elegant" icon="diamond-outline" />
-            <PreferenceChip label="Neutral Colors" icon="palette-outline" />
-            <PreferenceChip label="Comfort First" icon="check-circle-outline" />
+            {user?.stylePreferences && user.stylePreferences.length > 0 ? (
+              user.stylePreferences.map((pref, idx) => (
+                <PreferenceChip key={idx} label={pref.startsWith('#') ? `Color ${idx + 1}` : pref} icon="star-four-points" />
+              ))
+            ) : (
+              <>
+                <PreferenceChip label="Minimal" icon="star-outline" />
+                <PreferenceChip label="Trendy" icon="fire" />
+                <PreferenceChip label="Casual" icon="tshirt-crew-outline" />
+                <PreferenceChip label="Elegant" icon="diamond-outline" />
+                <PreferenceChip label="Neutral Colors" icon="palette-outline" />
+                <PreferenceChip label="Comfort First" icon="check-circle-outline" />
+              </>
+            )}
           </View>
         </View>
 
         {/* Quick Actions Grid */}
-        <View style={styles.quickActionsGrid}>
+        <View style={styles.actionGrid}>
           <QuickActionCard icon="wardrobe-outline" label="My Wardrobe" onPress={() => navigation.navigate('WardrobeTab')} />
           <QuickActionCard icon="history" label="Outfit History" onPress={() => navigation.navigate('OutfitHistory')} />
           <QuickActionCard icon="calendar-month-outline" label="Weekly Planner" onPress={() => navigation.navigate('PlannerTab')} />

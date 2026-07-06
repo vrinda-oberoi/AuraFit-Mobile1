@@ -10,10 +10,13 @@ import {
   ScrollView,
   KeyboardAvoidingView,
   Platform,
+  Alert,
+  ActivityIndicator,
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { MaterialCommunityIcons, Ionicons, Feather } from '@expo/vector-icons';
 import ScreenContainer from '../../components/ScreenContainer';
+import { useAuth } from '../../context/AuthContext';
 
 const { width, height } = Dimensions.get('window');
 
@@ -25,6 +28,33 @@ const SignupScreen = ({ navigation }: any) => {
   const [isPasswordVisible, setIsPasswordVisible] = useState(false);
   const [isConfirmPasswordVisible, setIsConfirmPasswordVisible] = useState(false);
   const [agreeToTerms, setAgreeToTerms] = useState(false);
+  const [localLoading, setLocalLoading] = useState(false);
+  const { signup } = useAuth();
+
+  const handleSignup = async () => {
+    if (!fullName.trim() || !email.trim() || !password || !confirmPassword) {
+      Alert.alert('Validation Error', 'Please fill in all fields.');
+      return;
+    }
+    if (password !== confirmPassword) {
+      Alert.alert('Validation Error', 'Passwords do not match.');
+      return;
+    }
+    if (!agreeToTerms) {
+      Alert.alert('Validation Error', 'Please agree to the Terms of Service and Privacy Policy.');
+      return;
+    }
+
+    setLocalLoading(true);
+    try {
+      await signup(fullName.trim(), email.trim(), password);
+      navigation.replace('ProfileIntro');
+    } catch (error: any) {
+      Alert.alert('Signup Error', error.message || 'Something went wrong during sign up.');
+    } finally {
+      setLocalLoading(false);
+    }
+  };
 
   return (
     <KeyboardAvoidingView
@@ -144,15 +174,19 @@ const SignupScreen = ({ navigation }: any) => {
                 </View>
 
                 {/* Primary Button */}
-                <TouchableOpacity activeOpacity={0.8} style={styles.buttonShadow} onPress={() => navigation.navigate('ProfileIntro')}>
+                <TouchableOpacity activeOpacity={0.8} style={styles.buttonShadow} onPress={handleSignup} disabled={localLoading}>
                   <LinearGradient
                     colors={['#8F6BFF', '#D18BFF']}
                     start={{ x: 0, y: 0 }}
                     end={{ x: 1, y: 0 }}
-                    style={styles.primaryButton}
+                    style={[styles.primaryButton, localLoading && { opacity: 0.8 }]}
                   >
                     <Text style={styles.buttonText}>Create Account</Text>
-                    <Ionicons name="arrow-forward" size={20} color="#FFFFFF" />
+                    {localLoading ? (
+                      <ActivityIndicator size="small" color="#FFFFFF" />
+                    ) : (
+                      <Ionicons name="arrow-forward" size={20} color="#FFFFFF" />
+                    )}
                   </LinearGradient>
                 </TouchableOpacity>
 

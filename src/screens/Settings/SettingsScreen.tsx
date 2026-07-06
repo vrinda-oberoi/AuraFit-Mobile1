@@ -14,6 +14,7 @@ import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import ScreenContainer from '../../components/ScreenContainer';
 import AppHeader from '../../components/AppHeader';
+import { useAuth } from '../../context/AuthContext';
 
 const { width } = Dimensions.get('window');
 const SCREEN_PADDING = 24;
@@ -79,7 +80,13 @@ const DropdownField = ({ label, value }: { label: string; value: string }) => (
 // --- Main Screen ---
 
 export default function SettingsScreen({ navigation }: any) {
+  const { logout } = useAuth();
   const [theme, setTheme] = useState<'light' | 'dark'>('light');
+
+  const handleLogout = async () => {
+    await logout();
+    navigation.replace('Welcome');
+  };
   const [accentColor, setAccentColor] = useState('#8B5CF6');
   const [notifications, setNotifications] = useState({
     outfits: true,
@@ -306,7 +313,7 @@ export default function SettingsScreen({ navigation }: any) {
         </View>
 
         {/* LOGOUT BUTTON */}
-        <TouchableOpacity style={styles.logoutBtn} activeOpacity={0.8} onPress={() => navigation.navigate('Login')}>
+        <TouchableOpacity style={styles.logoutBtn} activeOpacity={0.8} onPress={handleLogout}>
           <LinearGradient
             colors={['#8B5CF6', '#D946EF']}
             start={{ x: 0, y: 0 }}
