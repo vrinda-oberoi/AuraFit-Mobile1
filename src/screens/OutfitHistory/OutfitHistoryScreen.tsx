@@ -1,68 +1,35 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import {
   StyleSheet,
   View,
   Text,
   ScrollView,
-  TouchableOpacity,
-  Image,
   TextInput,
   FlatList,
   Dimensions,
   Platform,
+  ActivityIndicator,
+  RefreshControl,
+  Modal,
+  TouchableOpacity,
+  Alert
 } from 'react-native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
+import { Image } from 'expo-image';
+import Toast from 'react-native-toast-message';
 import ScreenContainer from '../../components/ScreenContainer';
 import AppHeader from '../../components/AppHeader';
+import Skeleton from '../../components/Skeleton';
+import EmptyState from '../../components/EmptyState';
+import { useAuth } from '../../context/AuthContext';
+import outfitService from '../../services/outfitService';
+import plannerService from '../../services/plannerService';
+import { Share } from 'react-native';
 
 const { width } = Dimensions.get('window');
 const SCREEN_PADDING = 20;
 const CARD_RADIUS = 24;
-
-// --- Dummy Data ---
-
-const HISTORY_DATA = [
-  {
-    id: '1',
-    date: 'TODAY • 5 MAY 2025',
-    occasion: 'Casual',
-    weather: '26°C Cloudy',
-    description: 'Lavender Shirt, Beige Trousers, White Sneakers',
-    images: [
-      'https://images.unsplash.com/photo-1598033129183-c4f50c7176c8?auto=format&fit=crop&q=80&w=200',
-      'https://images.unsplash.com/photo-1594633312681-425c7b97ccd1?auto=format&fit=crop&q=80&w=200',
-      'https://images.unsplash.com/photo-1560769629-975ec94e6a86?auto=format&fit=crop&q=80&w=200',
-    ],
-    isSaved: true,
-  },
-  {
-    id: '2',
-    date: 'YESTERDAY • 4 MAY 2025',
-    occasion: 'Party',
-    weather: '28°C Sunny',
-    description: 'Black Top, Brown Trousers, Gold Earrings',
-    images: [
-      'https://images.unsplash.com/photo-1583743814966-8936f5b7be1a?auto=format&fit=crop&q=80&w=200',
-      'https://images.unsplash.com/photo-1594633312681-425c7b97ccd1?auto=format&fit=crop&q=80&w=200',
-      'https://images.unsplash.com/photo-1630019051930-475820eb2e16?auto=format&fit=crop&q=80&w=200',
-    ],
-    isSaved: false,
-  },
-  {
-    id: '3',
-    date: '3 MAY 2025',
-    occasion: 'College',
-    weather: '22°C Cloudy',
-    description: 'Denim Jacket, White Shirt, Blue Jeans',
-    images: [
-      'https://images.unsplash.com/photo-1523381210434-271e8be1f52b?auto=format&fit=crop&q=80&w=200',
-      'https://images.unsplash.com/photo-1521572163474-6864f9cf17ab?auto=format&fit=crop&q=80&w=200',
-      'https://images.unsplash.com/photo-1542272604-787c3835535d?auto=format&fit=crop&q=80&w=200',
-    ],
-    isSaved: false,
-  },
-];
 
 // --- Reusable Components ---
 
@@ -78,61 +45,270 @@ const StatsCard = ({ icon, value, label, color }: any) => (
   </View>
 );
 
-const HistoryCard = ({ item }: { item: any }) => (
-  <View style={styles.historyCardContainer}>
-    <Text style={styles.historyDate}>{item.date}</Text>
-    <View style={styles.historyCard}>
-      <View style={styles.historyLayout}>
-        {/* Images Grid */}
-        <View style={styles.imageGrid}>
-          {item.images.map((img: string, idx: number) => (
-            <Image key={idx} source={{ uri: img }} style={styles.outfitThumb} />
-          ))}
-        </View>
+const HistoryCard = ({ item, onView, onWearAgain, onFavorite, onDelete, onRename, onPlanner, onShare }: any) => {
+  const images = [];
+  if (item.top?.image) images.push(item.top.image);
+  if (item.bottom?.image) images.push(item.bottom.image);
+  if (item.shoes?.image || item.footwear?.image) images.push(item.shoes?.image || item.footwear?.image);
+  if (item.accessory?.image) images.push(item.accessory.image);
+  if (item.outerwear?.image) images.push(item.outerwear.image);
+  
+  const displayImages = images.slice(0, 3);
+  const description = [item.top?.name, item.bottom?.name].filter(Boolean).join(', ') + '...';
 
-        {/* Content Section */}
-        <View style={styles.historyInfo}>
-          <View style={styles.badgeRow}>
-            <View style={styles.occasionBadge}>
-              <Text style={styles.occasionText}>{item.occasion}</Text>
-            </View>
-            <View style={styles.weatherBadge}>
-              <MaterialCommunityIcons name="weather-partly-cloudy" size={14} color="#8B5CF6" />
-              <Text style={styles.weatherText}>{item.weather}</Text>
-            </View>
-            <TouchableOpacity style={styles.moreBtn}>
-               <MaterialCommunityIcons name="dots-horizontal" size={20} color="#9CA3AF" />
-            </TouchableOpacity>
-          </View>
-
-          <Text style={styles.outfitDesc} numberOfLines={2}>
-            {item.description}
-          </Text>
-
-          <View style={styles.historyActions}>
-            <TouchableOpacity style={styles.actionBtnOutline}>
-              <MaterialCommunityIcons name="eye-outline" size={16} color="#8B5CF6" />
-              <Text style={styles.actionBtnText}>View</Text>
-            </TouchableOpacity>
-            <TouchableOpacity style={styles.actionBtnOutline}>
-              <MaterialCommunityIcons 
-                name={item.isSaved ? "heart" : "heart-outline"} 
-                size={16} 
-                color={item.isSaved ? "#EC4899" : "#8B5CF6"} 
+  return (
+    <View style={styles.historyCardContainer}>
+      <Text style={styles.historyDate}>{new Date(item.createdAt).toLocaleDateString(undefined, { weekday: 'long', year: 'numeric', month: 'short', day: 'numeric' }).toUpperCase()}</Text>
+      <View style={styles.historyCard}>
+        <View style={styles.historyLayout}>
+          <TouchableOpacity style={styles.imageGrid} onPress={onView} activeOpacity={0.8}>
+            {displayImages.map((img: string, idx: number) => (
+              <Image 
+                key={idx} 
+                source={{ uri: img || 'https://via.placeholder.com/200' }} 
+                style={styles.outfitThumb} 
+                contentFit="cover"
+                cachePolicy="memory-disk"
+                transition={200}
               />
-              <Text style={[styles.actionBtnText, item.isSaved && { color: '#EC4899' }]}>
-                {item.isSaved ? 'Saved' : 'Save'}
-              </Text>
-            </TouchableOpacity>
+            ))}
+          </TouchableOpacity>
+          <View style={styles.historyInfo}>
+            <View style={[styles.badgeRow, { justifyContent: 'space-between' }]}>
+              <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                <TouchableOpacity onPress={onRename} style={{ flexDirection: 'row', alignItems: 'center' }}>
+                  <Text style={{ fontSize: 14, fontWeight: 'bold', color: '#1F2937', marginRight: 4 }} numberOfLines={1}>{item.name || 'Generated Outfit'}</Text>
+                  <MaterialCommunityIcons name="pencil-outline" size={14} color="#8B5CF6" />
+                </TouchableOpacity>
+              </View>
+              <TouchableOpacity style={styles.moreBtn} onPress={onDelete}>
+                 <MaterialCommunityIcons name="trash-can-outline" size={20} color="#EF4444" />
+              </TouchableOpacity>
+            </View>
+            <View style={[styles.badgeRow, { marginBottom: 6 }]}>
+              <View style={styles.occasionBadge}>
+                <Text style={styles.occasionText}>{item.occasion || 'Generated'}</Text>
+              </View>
+              <View style={styles.weatherBadge}>
+                <MaterialCommunityIcons name="weather-partly-cloudy" size={14} color="#8B5CF6" />
+                <Text style={styles.weatherText}>{item.weather || 'Any'}</Text>
+              </View>
+            </View>
+            
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 10 }}>
+              <TouchableOpacity style={[styles.actionBtnOutline, { paddingHorizontal: 10, paddingVertical: 6 }]} onPress={onWearAgain}>
+                <MaterialCommunityIcons name="hanger" size={14} color="#8B5CF6" />
+                <Text style={[styles.actionBtnText, { fontSize: 10 }]}>Wear Again</Text>
+              </TouchableOpacity>
+              <TouchableOpacity style={[styles.actionBtnOutline, { paddingHorizontal: 10, paddingVertical: 6 }]} onPress={onPlanner}>
+                <MaterialCommunityIcons name="calendar-plus" size={14} color="#8B5CF6" />
+                <Text style={[styles.actionBtnText, { fontSize: 10 }]}>Planner</Text>
+              </TouchableOpacity>
+              <TouchableOpacity style={[styles.actionBtnOutline, { paddingHorizontal: 10, paddingVertical: 6 }]} onPress={onFavorite}>
+                <MaterialCommunityIcons 
+                  name={item.favorite ? "heart" : "heart-outline"} 
+                  size={14} 
+                  color={item.favorite ? "#EC4899" : "#8B5CF6"} 
+                />
+              </TouchableOpacity>
+              <TouchableOpacity style={[styles.actionBtnOutline, { paddingHorizontal: 10, paddingVertical: 6 }]} onPress={onShare}>
+                <MaterialCommunityIcons name="share-variant" size={14} color="#8B5CF6" />
+              </TouchableOpacity>
+            </View>
           </View>
         </View>
       </View>
     </View>
-  </View>
-);
+  );
+};
 
 export default function OutfitHistoryScreen({ navigation }: any) {
+  const { outfits, isDataLoading, refreshOutfits } = useAuth();
   const [activeFilter, setActiveFilter] = useState('All');
+  const [searchQuery, setSearchQuery] = useState('');
+  
+  const [isRefreshing, setIsRefreshing] = useState(false);
+
+  // Modals state
+  const [renameModalVisible, setRenameModalVisible] = useState(false);
+  const [outfitToRename, setOutfitToRename] = useState<any>(null);
+  const [newName, setNewName] = useState('');
+
+  const [plannerModalVisible, setPlannerModalVisible] = useState(false);
+  const [outfitToPlan, setOutfitToPlan] = useState<any>(null);
+
+  const fetchOutfits = async () => {
+    try {
+      await refreshOutfits();
+    } catch (error: any) {
+      Alert.alert('Error', error.message);
+    } finally {
+      setIsRefreshing(false);
+    }
+  };
+
+  const onRefresh = useCallback(() => {
+    setIsRefreshing(true);
+    fetchOutfits();
+  }, []);
+
+  const handleToggleFavorite = async (id: string) => {
+    try {
+      await outfitService.toggleFavoriteOutfit(id);
+      Toast.show({ type: 'success', text1: 'Added to Favorites!' });
+    } catch (error) {
+      Toast.show({ type: 'error', text1: 'Error toggling favorite' });
+    }
+  };
+
+  const handleDelete = async (id: string) => {
+    try {
+      await outfitService.deleteOutfit(id);
+      await refreshOutfits();
+      Toast.show({ type: 'success', text1: 'Outfit Deleted' });
+    } catch (error: any) {
+      Toast.show({ type: 'error', text1: error.message });
+    }
+  };
+
+  const handleView = (item: any) => {
+    // Transform backend Outfit shape to generation params shape for preview
+    const outfitData = {
+      outfit: {
+        top: item.top ? { clothingItem: item.top } : null,
+        bottom: item.bottom ? { clothingItem: item.bottom } : null,
+        shoes: item.shoes || item.footwear ? { clothingItem: item.shoes || item.footwear } : null,
+        accessories: item.accessory ? { clothingItem: item.accessory } : null,
+        outerwear: item.outerwear ? { clothingItem: item.outerwear } : null,
+      },
+      analysis: {
+        overallScore: item.overallScore || 90,
+        summary: item.explanations?.length > 0 ? item.explanations[0] : 'Saved Outfit',
+        breakdown: { Weather: 90, Color: 90, Occasion: 90, Style: 90, Comfort: 90 },
+      }
+    };
+    navigation.navigate('OutfitPreview', {
+      outfitData,
+      generationParams: { occasion: item.occasion, weather: item.weather },
+      isSavedView: true
+    });
+  };
+
+  const handleWearAgain = (item: any) => {
+    const outfitData = {
+      outfit: {
+        top: item.top ? { clothingItem: item.top } : null,
+        bottom: item.bottom ? { clothingItem: item.bottom } : null,
+        shoes: item.shoes || item.footwear ? { clothingItem: item.shoes || item.footwear } : null,
+        accessories: item.accessory ? { clothingItem: item.accessory } : null,
+        outerwear: item.outerwear ? { clothingItem: item.outerwear } : null,
+      },
+      analysis: {
+        overallScore: item.overallScore || 90,
+        summary: item.explanations?.length > 0 ? item.explanations[0] : 'Saved Outfit',
+        breakdown: { Weather: 90, Color: 90, Occasion: 90, Style: 90, Comfort: 90 },
+      }
+    };
+    navigation.navigate('OutfitPreview', {
+      outfitData,
+      generationParams: { occasion: item.occasion, weather: item.weather },
+      isSavedView: false
+    });
+  };
+
+  const openRenameModal = (item: any) => {
+    setOutfitToRename(item);
+    setNewName(item.name || 'Generated Outfit');
+    setRenameModalVisible(true);
+  };
+
+  const handleRename = async () => {
+    if (!outfitToRename) return;
+    try {
+      await outfitService.updateOutfit(outfitToRename._id, { name: newName });
+      await refreshOutfits();
+      Toast.show({ type: 'success', text1: 'Outfit Renamed' });
+    } catch (error: any) {
+      Toast.show({ type: 'error', text1: error.message });
+    } finally {
+      setRenameModalVisible(false);
+      setOutfitToRename(null);
+    }
+  };
+
+  const openPlannerModal = (item: any) => {
+    setOutfitToPlan(item);
+    setPlannerModalVisible(true);
+  };
+
+  const { planner, refreshPlanner } = useAuth();
+  const handleAddToPlanner = async (dateStr: string) => {
+    if (!outfitToPlan) return;
+    try {
+      await plannerService.updateDay(dateStr, { outfit: outfitToPlan });
+      await refreshPlanner();
+      Toast.show({ type: 'success', text1: 'Added to Planner' });
+    } catch (error: any) {
+      Toast.show({ type: 'error', text1: error.message });
+    } finally {
+      setPlannerModalVisible(false);
+      setOutfitToPlan(null);
+    }
+  };
+
+  const handleShare = async (item: any) => {
+    try {
+      await Share.share({
+        message: `Check out my outfit on AuraFit!\nOccasion: ${item.occasion || 'Everyday'}\nTop: ${item.top?.name || 'None'}\nBottom: ${item.bottom?.name || 'None'}`,
+      });
+    } catch (error: any) {
+      Alert.alert('Error', error.message);
+    }
+  };
+
+  // Filter & Search Logic
+  let filtered = outfits;
+  if (activeFilter === 'Favorites') {
+    filtered = filtered.filter(o => o.favorite);
+  } else if (activeFilter !== 'All') {
+    filtered = filtered.filter(o => o.occasion?.toLowerCase() === activeFilter.toLowerCase());
+  }
+  
+  if (searchQuery.trim()) {
+    const q = searchQuery.toLowerCase();
+    filtered = filtered.filter(o => 
+      o.occasion?.toLowerCase().includes(q) || 
+      o.name?.toLowerCase().includes(q) || 
+      o.top?.name?.toLowerCase().includes(q) ||
+      o.bottom?.name?.toLowerCase().includes(q)
+    );
+  }
+
+  // Statistics
+  const totalOutfits = outfits.length;
+  
+  const occasions = outfits.map(o => o.occasion).filter(Boolean);
+  const favoriteOccasion = occasions.length ? [...occasions].sort((a,b) =>
+      occasions.filter(v => v===a).length - occasions.filter(v => v===b).length
+  ).pop() : 'N/A';
+
+  const colors = outfits.map(o => o.top?.color || o.bottom?.color).filter(Boolean);
+  const favColor = colors.length ? [...colors].sort((a,b) =>
+      colors.filter(v => v===a).length - colors.filter(v => v===b).length
+  ).pop() : 'N/A';
+
+  const categories = outfits.map(o => o.top ? 'Tops' : 'Bottoms');
+  const mostUsedCategory = categories.length ? [...categories].sort((a,b) =>
+      categories.filter(v => v===a).length - categories.filter(v => v===b).length
+  ).pop() : 'N/A';
+
+  if (isDataLoading && !isRefreshing) {
+    return (
+      <View style={[styles.container, { justifyContent: 'center', alignItems: 'center' }]}>
+        <ActivityIndicator size="large" color="#8B5CF6" />
+      </View>
+    );
+  }
 
   return (
     <ScreenContainer style={styles.container}>
@@ -145,11 +321,45 @@ export default function OutfitHistoryScreen({ navigation }: any) {
       />
 
       <FlatList
-        data={HISTORY_DATA}
-        keyExtractor={(item) => item.id}
-        renderItem={({ item }) => <HistoryCard item={item} />}
+        data={filtered}
+        keyExtractor={(item) => item._id}
+        renderItem={({ item }) => (
+          <HistoryCard 
+            item={item} 
+            onView={() => handleView(item)}
+            onWearAgain={() => handleWearAgain(item)}
+            onFavorite={() => handleToggleFavorite(item._id)}
+            onDelete={() => handleDelete(item._id)}
+            onRename={() => openRenameModal(item)}
+            onPlanner={() => openPlannerModal(item)}
+            onShare={() => handleShare(item)}
+          />
+        )}
+        refreshControl={<RefreshControl refreshing={isRefreshing} onRefresh={onRefresh} tintColor="#8B5CF6" />}
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
+        ListEmptyComponent={
+          isDataLoading ? (
+            <View style={{ marginTop: 20 }}>
+              {[1, 2, 3].map(key => (
+                <View key={key} style={styles.historyCard}>
+                  <Skeleton height={200} borderRadius={16} style={{ marginBottom: 16 }} />
+                  <Skeleton height={20} width="60%" style={{ marginBottom: 8 }} />
+                  <Skeleton height={14} width="40%" />
+                </View>
+              ))}
+            </View>
+          ) : (
+            <EmptyState 
+              iconName="heart-outline"
+              title="No Saved Looks"
+              subtitle="You haven't saved any outfits yet. Generate an outfit and tap the heart icon to save it!"
+              buttonText="Generate Outfit"
+              onPress={() => navigation.navigate('GenerateOutfit')}
+              style={{ marginTop: 40 }}
+            />
+          )
+        }
         ListHeaderComponent={
           <>
             {/* Title Section */}
@@ -157,13 +367,11 @@ export default function OutfitHistoryScreen({ navigation }: any) {
               <Text style={styles.pageTitle}>Outfit History</Text>
               <Text style={styles.pageSubtitle}>View your past outfits and style journey</Text>
             </View>
-
-            {/* Statistics */}
             <View style={styles.statsGrid}>
-              <StatsCard icon="calendar-check-outline" value="21" label="Total Outfits" color="#8B5CF6" />
-              <StatsCard icon="heart-outline" value="5" label="Favourites" color="#EC4899" />
-              <StatsCard icon="bookmark-outline" value="8" label="Saved" color="#8B5CF6" />
-              <StatsCard icon="clock-outline" value="3" label="This Week" color="#3B82F6" />
+              <StatsCard icon="bookmark-outline" value={totalOutfits.toString()} label="Total Saved" color="#8B5CF6" />
+              <StatsCard icon="calendar-star" value={favoriteOccasion} label="Fav Occasion" color="#EC4899" />
+              <StatsCard icon="palette-outline" value={favColor} label="Fav Palette" color="#F59E0B" />
+              <StatsCard icon="tshirt-crew-outline" value={mostUsedCategory} label="Most Used" color="#3B82F6" />
             </View>
 
             {/* Search Section */}
@@ -174,6 +382,8 @@ export default function OutfitHistoryScreen({ navigation }: any) {
                   placeholder="Search by occasion, weather or items..." 
                   style={styles.searchInput}
                   placeholderTextColor="#9CA3AF"
+                  value={searchQuery}
+                  onChangeText={setSearchQuery}
                 />
               </View>
               <TouchableOpacity style={styles.filterBtn}>
@@ -189,7 +399,7 @@ export default function OutfitHistoryScreen({ navigation }: any) {
             {/* Filter Chips */}
             <View style={styles.chipsRow}>
               <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.chipsScroll}>
-                {['All', 'Casual', 'Party', 'Formal', 'College'].map((chip) => (
+                {['All', 'Favorites', 'Casual', 'Party', 'Formal', 'College'].map((chip) => (
                   <TouchableOpacity 
                     key={chip}
                     onPress={() => setActiveFilter(chip)}
@@ -211,7 +421,7 @@ export default function OutfitHistoryScreen({ navigation }: any) {
                   </TouchableOpacity>
                 ))}
               </ScrollView>
-              <TouchableOpacity>
+              <TouchableOpacity onPress={() => { setActiveFilter('All'); setSearchQuery(''); }}>
                 <Text style={styles.clearAllText}>Clear All</Text>
               </TouchableOpacity>
             </View>
@@ -219,6 +429,53 @@ export default function OutfitHistoryScreen({ navigation }: any) {
         }
         ListFooterComponent={<View style={{ height: 120 }} />}
       />
+
+      <Modal visible={renameModalVisible} transparent animationType="fade">
+        <View style={styles.modalOverlay}>
+          <View style={styles.modalContent}>
+            <Text style={styles.modalTitle}>Rename Outfit</Text>
+            <TextInput
+              style={styles.modalInput}
+              value={newName}
+              onChangeText={setNewName}
+              placeholder="e.g. Summer Casual"
+              autoFocus
+            />
+            <View style={styles.modalActions}>
+              <TouchableOpacity style={styles.modalBtnCancel} onPress={() => setRenameModalVisible(false)}>
+                <Text style={styles.modalBtnCancelText}>Cancel</Text>
+              </TouchableOpacity>
+              <TouchableOpacity style={styles.modalBtnSave} onPress={handleRename}>
+                <Text style={styles.modalBtnSaveText}>Save</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
+
+      <Modal visible={plannerModalVisible} transparent animationType="slide">
+        <View style={styles.modalOverlay}>
+          <View style={styles.modalContent}>
+            <Text style={styles.modalTitle}>Add to Planner</Text>
+            <Text style={{ color: '#6B7280', marginBottom: 16 }}>Select a day to wear this outfit:</Text>
+            <ScrollView style={{ maxHeight: 250 }}>
+              {planner?.days?.map((d: any) => (
+                <TouchableOpacity 
+                  key={d.date} 
+                  style={styles.plannerDayRow}
+                  onPress={() => handleAddToPlanner(d.date)}
+                >
+                  <Text style={styles.plannerDayText}>{d.dayOfWeek}</Text>
+                  <Text style={styles.plannerDateText}>{new Date(d.date).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}</Text>
+                </TouchableOpacity>
+              ))}
+            </ScrollView>
+            <TouchableOpacity style={[styles.modalBtnCancel, { marginTop: 16, width: '100%', alignItems: 'center' }]} onPress={() => setPlannerModalVisible(false)}>
+              <Text style={styles.modalBtnCancelText}>Cancel</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
 
     </ScreenContainer>
   );
@@ -228,6 +485,78 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: '#FAFAFF',
+  },
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.5)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: 20,
+  },
+  modalContent: {
+    backgroundColor: 'white',
+    borderRadius: 20,
+    padding: 20,
+    width: '100%',
+    ...Platform.select({
+      ios: { shadowColor: '#000', shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.1, shadowRadius: 10 },
+      android: { elevation: 5 },
+    }),
+  },
+  modalTitle: {
+    fontSize: 18,
+    fontWeight: '800',
+    color: '#1F2937',
+    marginBottom: 16,
+  },
+  modalInput: {
+    backgroundColor: '#F3F4F6',
+    borderRadius: 12,
+    padding: 12,
+    fontSize: 16,
+    color: '#1F2937',
+    marginBottom: 20,
+  },
+  modalActions: {
+    flexDirection: 'row',
+    justifyContent: 'flex-end',
+    gap: 12,
+  },
+  modalBtnCancel: {
+    paddingVertical: 10,
+    paddingHorizontal: 16,
+    borderRadius: 10,
+    backgroundColor: '#F3F4F6',
+  },
+  modalBtnCancelText: {
+    color: '#6B7280',
+    fontWeight: '700',
+  },
+  modalBtnSave: {
+    paddingVertical: 10,
+    paddingHorizontal: 16,
+    borderRadius: 10,
+    backgroundColor: '#8B5CF6',
+  },
+  modalBtnSaveText: {
+    color: 'white',
+    fontWeight: '700',
+  },
+  plannerDayRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    paddingVertical: 14,
+    borderBottomWidth: 1,
+    borderBottomColor: '#F3F4F6',
+  },
+  plannerDayText: {
+    fontSize: 16,
+    fontWeight: '700',
+    color: '#4B5563',
+  },
+  plannerDateText: {
+    fontSize: 14,
+    color: '#9CA3AF',
   },
   header: {
     flexDirection: 'row',

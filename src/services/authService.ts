@@ -62,6 +62,32 @@ export const authService = {
       const message = error.response?.data?.message || 'Failed to get profile.';
       throw new Error(message);
     }
+  },
+
+  /**
+   * Change user password
+   */
+  async changePassword(oldPassword: string, newPassword: string) {
+    try {
+      const response = await api.put('/api/auth/password', { oldPassword, newPassword });
+      return response.data;
+    } catch (error: any) {
+      const message = error.response?.data?.message || 'Failed to change password.';
+      throw new Error(message);
+    }
+  },
+
+  /**
+   * Delete user account permanently
+   */
+  async deleteAccount() {
+    try {
+      const response = await api.delete('/api/users/profile');
+      return response.data;
+    } catch (error: any) {
+      const message = error.response?.data?.message || 'Failed to delete account.';
+      throw new Error(message);
+    }
   }
 };
 export default authService;

@@ -8,11 +8,15 @@ import {
   Image,
   Dimensions,
   Platform,
+  Share,
+  Modal,
+  TextInput,
 } from 'react-native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import ScreenContainer from '../../components/ScreenContainer';
 import AppHeader from '../../components/AppHeader';
+import { useAuth } from '../../context/AuthContext';
 
 const { width } = Dimensions.get('window');
 const SCREEN_PADDING = 20;
@@ -27,12 +31,7 @@ interface OutfitItem {
   image: string;
 }
 
-const OUTFIT_ITEMS: OutfitItem[] = [
-  { id: '1', category: 'TOP', name: 'Lavender Shirt', image: 'https://images.unsplash.com/photo-1598033129183-c4f50c7176c8?auto=format&fit=crop&q=80&w=300' },
-  { id: '2', category: 'BOTTOM', name: 'Beige Trousers', image: 'https://images.unsplash.com/photo-1594633312681-425c7b97ccd1?auto=format&fit=crop&q=80&w=300' },
-  { id: '3', category: 'SHOES', name: 'White Sneakers', image: 'https://images.unsplash.com/photo-1560769629-975ec94e6a86?auto=format&fit=crop&q=80&w=300' },
-  { id: '4', category: 'ACCESSORIES', name: 'Beige Handbag', image: 'https://images.unsplash.com/photo-1584917865442-de89df76afd3?auto=format&fit=crop&q=80&w=300' },
-];
+// Data will be dynamic now
 
 // --- Reusable Components ---
 
@@ -69,7 +68,112 @@ const ActionButton = ({ icon, label, onPress }: { icon: any; label: string; onPr
   </TouchableOpacity>
 );
 
-export default function OutfitPreviewScreen({ navigation }: any) {
+import outfitService from '../../services/outfitService';
+import { storageService } from '../../services/storageService';
+import { useState, useEffect } from 'react';
+import { Alert, ActivityIndicator } from 'react-native';
+
+export default function OutfitPreviewScreen({ route, navigation }: any) {
+  const { refreshOutfits } = useAuth();
+  const [outfitData, setOutfitData] = useState(route.params?.outfitData);
+  const [isRegenerating, setIsRegenerating] = useState<string | null>(null);
+  const [isSaving, setIsSaving] = useState(false);
+  const [isLoading, setIsLoading] = useState(false);
+  const [isNotesModalVisible, setIsNotesModalVisible] = useState(false);
+  const [notes, setNotes] = useState('');
+
+  const outfit = outfitData?.outfit || {};
+  const analysis = outfitData?.analysis || {};
+  const generationParams = route.params?.generationParams || {};
+  const isSavedView = route.params?.isSavedView;
+  
+  // Load local notes if any
+  useEffect(() => {
+    const loadNotes = async () => {
+      // Use stringified outfit as a semi-unique key for this generated look
+      // (in production you would use a proper ID if available before saving)
+      const key = `notes_generated_${outfit.top?.clothingItem?._id || 'temp'}`;
+      const savedNotes = await storageService.loadData(key);
+      if (savedNotes) setNotes(savedNotes);
+    };
+    loadNotes();
+  }, [outfitData]);
+
+  const handleRegenerateAll = async () => {
+    setIsRegenerating('all');
+    try {
+      const newData = await outfitService.generateOutfit(generationParams);
+      setOutfitData(newData);
+    } catch (error: any) {
+      Alert.alert('Error', error.message || 'Failed to regenerate outfit.');
+    } finally {
+      setIsRegenerating(null);
+    }
+  };
+
+  const handleReplace = async (category: string) => {
+    setIsRegenerating(category);
+    try {
+      const newData = await outfitService.generateOutfit({
+        regenerateItem: category.toLowerCase(),
+        existingOutfit: outfit
+      });
+      setOutfitData(newData);
+    } catch (error: any) {
+      Alert.alert('Error', error.message || 'Failed to regenerate item.');
+    } finally {
+      setIsRegenerating(null);
+    }
+  };
+
+  const handleSave = async () => {
+    setIsSaving(true);
+    try {
+      // mapping our GeneratedOutfit to backend Outfit schema
+      const payload: any = {
+        name: `AI Outfit - ${new Date().toLocaleDateString()}`,
+        occasion: generationParams.occasion || 'Generated',
+        weather: generationParams.weather,
+        explanations: analysis.summary ? [analysis.summary] : [],
+      };
+      if (outfit.top) payload.top = outfit.top.clothingItem;
+      if (outfit.bottom) payload.bottom = outfit.bottom.clothingItem;
+      if (outfit.shoes) payload.footwear = outfit.shoes.clothingItem; // Backend expects 'footwear' based on our schema check
+      if (outfit.accessories) payload.accessory = outfit.accessories.clothingItem;
+      if (outfit.outerwear) payload.outerwear = outfit.outerwear.clothingItem;
+
+      await outfitService.saveOutfit(payload);
+      await refreshOutfits();
+      navigation.goBack();
+      Alert.alert('Success', 'Outfit saved to your history!');
+    } catch (error: any) {
+      Alert.alert('Error', error.message || 'Failed to save outfit.');
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  const handleShare = async () => {
+    try {
+      const message = `Check out my new AI-generated outfit from AuraFit!\nOccasion: ${generationParams.occasion || 'Casual'}\nWeather: ${generationParams.weather || 'Any'}\n\nTop: ${outfit.top?.clothingItem?.name || 'N/A'}\nBottom: ${outfit.bottom?.clothingItem?.name || 'N/A'}`;
+      await Share.share({ message });
+    } catch (error: any) {
+      Alert.alert('Error', error.message);
+    }
+  };
+
+  const handleSaveNotes = async () => {
+    const key = `notes_generated_${outfit.top?.clothingItem?._id || 'temp'}`;
+    await storageService.saveData(key, notes);
+    setIsNotesModalVisible(false);
+  };
+
+  const currentItems = [];
+  if (outfit.top) currentItems.push({ id: 'top', category: 'TOP', name: outfit.top.clothingItem.name, image: outfit.top.clothingItem.image || 'https://via.placeholder.com/300', exp: outfit.top.explanation });
+  if (outfit.bottom) currentItems.push({ id: 'bottom', category: 'BOTTOM', name: outfit.bottom.clothingItem.name, image: outfit.bottom.clothingItem.image || 'https://via.placeholder.com/300', exp: outfit.bottom.explanation });
+  if (outfit.shoes) currentItems.push({ id: 'shoes', category: 'SHOES', name: outfit.shoes.clothingItem.name, image: outfit.shoes.clothingItem.image || 'https://via.placeholder.com/300', exp: outfit.shoes.explanation });
+  if (outfit.accessories) currentItems.push({ id: 'accessories', category: 'ACCESSORIES', name: outfit.accessories.clothingItem.name, image: outfit.accessories.clothingItem.image || 'https://via.placeholder.com/300', exp: outfit.accessories.explanation });
+  if (outfit.outerwear) currentItems.push({ id: 'outerwear', category: 'OUTERWEAR', name: outfit.outerwear.clothingItem.name, image: outfit.outerwear.clothingItem.image || 'https://via.placeholder.com/300', exp: outfit.outerwear.explanation });
   return (
     <ScreenContainer style={styles.container}>
       <AppHeader
@@ -92,19 +196,42 @@ export default function OutfitPreviewScreen({ navigation }: any) {
 
         {/* Outfit Summary Chips */}
         <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.infoScroll}>
-          <InfoChip icon="party-popper" title="Occasion" value="Casual" />
-          <InfoChip icon="weather-partly-cloudy" title="Weather" value="26°C Cloudy" />
-          <InfoChip icon="emoticon-outline" title="Mood" value="Confident" />
-          <InfoChip icon="palette-outline" title="Style" value="Minimal" />
+          <InfoChip icon="star" title="Match" value={`${analysis?.overallScore || 90}%`} />
+          <InfoChip icon="weather-partly-cloudy" title="Weather" value={`${analysis?.breakdown?.Weather || 90}`} />
+          <InfoChip icon="palette-outline" title="Color" value={`${analysis?.breakdown?.Color || 90}`} />
+          <InfoChip icon="party-popper" title="Occasion" value={`${analysis?.breakdown?.Occasion || 90}`} />
+          <InfoChip icon="tshirt-crew" title="Style" value={`${analysis?.breakdown?.Style || 90}`} />
         </ScrollView>
 
         {/* Avatar Preview Card */}
         <View style={styles.avatarCard}>
-          <Image 
-            source={{ uri: 'https://images.unsplash.com/photo-1515886657613-9f3515b0c78f?auto=format&fit=crop&q=80&w=800' }} 
-            style={styles.avatarImage} 
-            resizeMode="cover"
-          />
+          <View style={styles.layeredPreview}>
+            {outfit.outerwear && (
+              <View style={[styles.layerItem, styles.layerOuterwear]}>
+                 <Image source={{ uri: outfit.outerwear.clothingItem.image || 'https://via.placeholder.com/300' }} style={styles.layerImage} resizeMode="contain" />
+              </View>
+            )}
+            {outfit.top && (
+              <View style={[styles.layerItem, styles.layerTop]}>
+                 <Image source={{ uri: outfit.top.clothingItem.image || 'https://via.placeholder.com/300' }} style={styles.layerImage} resizeMode="contain" />
+              </View>
+            )}
+            {outfit.bottom && (
+              <View style={[styles.layerItem, styles.layerBottom]}>
+                 <Image source={{ uri: outfit.bottom.clothingItem.image || 'https://via.placeholder.com/300' }} style={styles.layerImage} resizeMode="contain" />
+              </View>
+            )}
+            {outfit.shoes && (
+              <View style={[styles.layerItem, styles.layerShoes]}>
+                 <Image source={{ uri: outfit.shoes.clothingItem.image || 'https://via.placeholder.com/300' }} style={styles.layerImage} resizeMode="contain" />
+              </View>
+            )}
+            {outfit.accessories && (
+              <View style={[styles.layerItem, styles.layerAccessories]}>
+                 <Image source={{ uri: outfit.accessories.clothingItem.image || 'https://via.placeholder.com/300' }} style={styles.layerImage} resizeMode="contain" />
+              </View>
+            )}
+          </View>
           
           {/* Floating Left Buttons */}
           <View style={styles.avatarFloatingLeft}>
@@ -119,8 +246,16 @@ export default function OutfitPreviewScreen({ navigation }: any) {
           </View>
 
           {/* Floating Right Button */}
-          <TouchableOpacity style={styles.regenerateBtn}>
-            <MaterialCommunityIcons name="cached" size={20} color="#8B5CF6" />
+          <TouchableOpacity 
+            style={styles.regenerateBtn} 
+            onPress={handleRegenerateAll}
+            disabled={isRegenerating === 'all'}
+          >
+            {isRegenerating === 'all' ? (
+               <ActivityIndicator size="small" color="#8B5CF6" />
+            ) : (
+               <MaterialCommunityIcons name="cached" size={20} color="#8B5CF6" />
+            )}
             <Text style={styles.avatarBtnText}>Regenerate All</Text>
           </TouchableOpacity>
 
@@ -131,27 +266,117 @@ export default function OutfitPreviewScreen({ navigation }: any) {
               <Text style={styles.explanationTitle}>Why this outfit?</Text>
             </View>
             <Text style={styles.explanationText}>
-              This look is balanced for the weather and occasion. Light fabrics and soft tones keep it fresh and effortlessly stylish.
+              {analysis?.summary || 'This look is balanced for the weather and occasion.'}
             </Text>
           </View>
         </View>
+        
+        {/* Recommendations */}
+        {analysis?.recommendations && analysis.recommendations.length > 0 && (
+          <View style={styles.recommendationsCard}>
+            <View style={styles.recommendationsHeader}>
+              <MaterialCommunityIcons name="lightbulb-on-outline" size={18} color="#F59E0B" />
+              <Text style={styles.recommendationsTitle}>Stylist Tips</Text>
+            </View>
+            {analysis.recommendations.map((rec: string, index: number) => (
+              <Text key={index} style={styles.recommendationText}>• {rec}</Text>
+            ))}
+          </View>
+        )}
 
         {/* Outfit Items Grid */}
         <View style={styles.itemsGrid}>
-          {OUTFIT_ITEMS.map((item) => (
-            <OutfitItemCard key={item.id} item={item} />
+          {currentItems.map((item) => (
+            <View key={item.id} style={styles.itemCard}>
+              <Text style={styles.itemCategory}>{item.category}</Text>
+              <View style={styles.itemImageContainer}>
+                <Image source={{ uri: item.image }} style={styles.itemImage} />
+              </View>
+              <Text style={styles.itemName} numberOfLines={1}>{item.name}</Text>
+              <Text style={styles.itemExp} numberOfLines={2}>{item.exp}</Text>
+              <TouchableOpacity 
+                style={styles.replaceBtn}
+                onPress={() => handleReplace(item.id)}
+                disabled={isRegenerating === item.id}
+              >
+                {isRegenerating === item.id ? (
+                  <ActivityIndicator size="small" color="#8B5CF6" />
+                ) : (
+                  <>
+                    <MaterialCommunityIcons name="cached" size={14} color="#8B5CF6" />
+                    <Text style={styles.replaceBtnText}>Replace</Text>
+                  </>
+                )}
+              </TouchableOpacity>
+            </View>
           ))}
         </View>
 
         {/* Action Section */}
         <Text style={styles.sectionTitle}>ACTIONS</Text>
         <View style={styles.actionGrid}>
-          <ActionButton icon="heart-outline" label="Save Look" onPress={() => navigation.navigate('OutfitHistory')} />
-          <ActionButton icon="calendar-plus" label="Add to Planner" onPress={() => navigation.navigate('MainTabs', { screen: 'PlannerTab' })} />
-          <ActionButton icon="note-edit-outline" label="Add Notes" />
-          <ActionButton icon="share-variant-outline" label="Share" />
+          {!isSavedView ? (
+            <ActionButton icon="heart-outline" label={isSaving ? "Saving..." : "Save Look"} onPress={handleSave} />
+          ) : (
+             <ActionButton icon="trash-can-outline" label="Delete" onPress={() => {
+                Alert.alert('Delete Outfit', 'Are you sure you want to delete this outfit?', [
+                  { text: 'Cancel', style: 'cancel' },
+                  { text: 'Delete', style: 'destructive', onPress: async () => {
+                      try {
+                        setIsLoading(true);
+                        await outfitService.deleteOutfit(outfitData.id || outfitData._id);
+                        await refreshOutfits();
+                        navigation.goBack();
+                      } catch (error: any) {
+                        Alert.alert('Error', 'Failed to delete outfit');
+                      } finally {
+                        setIsLoading(false);
+                      }
+                  } }
+                ]);
+             }} />
+          )}
+          <ActionButton icon="calendar-plus" label="Add to Planner" onPress={() => {
+            Alert.alert('Planner', 'Select a date to save this outfit.', [
+              { text: 'Today', onPress: handleSave },
+              { text: 'Tomorrow', onPress: handleSave },
+              { text: 'Cancel', style: 'cancel' }
+            ]);
+          }} />
+          <ActionButton icon="note-edit-outline" label="Add Notes" onPress={() => setIsNotesModalVisible(true)} />
+          <ActionButton icon="share-variant-outline" label="Share" onPress={handleShare} />
           <ActionButton icon="dots-horizontal" label="More" />
         </View>
+
+        {/* Notes Modal */}
+        <Modal
+          visible={isNotesModalVisible}
+          transparent={true}
+          animationType="fade"
+          onRequestClose={() => setIsNotesModalVisible(false)}
+        >
+          <View style={styles.modalOverlay}>
+            <View style={styles.modalContent}>
+              <Text style={styles.modalTitle}>Add Notes</Text>
+              <TextInput
+                style={styles.notesInput}
+                multiline
+                numberOfLines={4}
+                placeholder="e.g. Great for college, wear with white watch..."
+                value={notes}
+                onChangeText={setNotes}
+              />
+              <View style={styles.modalActions}>
+                <TouchableOpacity style={styles.modalBtnCancel} onPress={() => setIsNotesModalVisible(false)}>
+                  <Text style={styles.modalBtnTextCancel}>Cancel</Text>
+                </TouchableOpacity>
+                <TouchableOpacity style={styles.modalBtnSave} onPress={handleSaveNotes}>
+                  <Text style={styles.modalBtnTextSave}>Save</Text>
+                </TouchableOpacity>
+              </View>
+            </View>
+          </View>
+        </Modal>
 
         {/* Style Panel Card */}
         <TouchableOpacity activeOpacity={0.9}>
@@ -298,6 +523,140 @@ const styles = StyleSheet.create({
   avatarImage: {
     width: '100%',
     height: '100%',
+  },
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.5)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: 20,
+  },
+  modalContent: {
+    width: '100%',
+    backgroundColor: 'white',
+    borderRadius: 24,
+    padding: 24,
+  },
+  modalTitle: {
+    fontSize: 18,
+    fontWeight: '800',
+    color: '#1F2937',
+    marginBottom: 16,
+  },
+  notesInput: {
+    backgroundColor: '#F3F4F6',
+    borderRadius: 12,
+    padding: 16,
+    height: 120,
+    textAlignVertical: 'top',
+    fontSize: 14,
+    color: '#374151',
+    marginBottom: 20,
+  },
+  modalActions: {
+    flexDirection: 'row',
+    justifyContent: 'flex-end',
+  },
+  modalBtnCancel: {
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    marginRight: 12,
+  },
+  modalBtnTextCancel: {
+    color: '#6B7280',
+    fontWeight: '600',
+  },
+  modalBtnSave: {
+    backgroundColor: '#8B5CF6',
+    paddingHorizontal: 20,
+    paddingVertical: 10,
+    borderRadius: 10,
+  },
+  modalBtnTextSave: {
+    color: 'white',
+    fontWeight: '700',
+  },
+  layeredPreview: {
+    flex: 1,
+    padding: 20,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  layerItem: {
+    width: 140,
+    height: 140,
+    backgroundColor: 'white',
+    borderRadius: 20,
+    padding: 10,
+    marginVertical: -10,
+    ...Platform.select({
+      ios: { shadowColor: '#000', shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.1, shadowRadius: 8 },
+      android: { elevation: 4 },
+    }),
+  },
+  layerTop: {
+    zIndex: 3,
+  },
+  layerOuterwear: {
+    position: 'absolute',
+    top: 50,
+    left: 20,
+    zIndex: 2,
+    width: 120,
+    height: 120,
+  },
+  layerBottom: {
+    zIndex: 1,
+    marginTop: -20,
+  },
+  layerShoes: {
+    zIndex: 0,
+    width: 100,
+    height: 100,
+  },
+  layerAccessories: {
+    position: 'absolute',
+    top: 150,
+    right: 20,
+    zIndex: 4,
+    width: 100,
+    height: 100,
+  },
+  layerImage: {
+    width: '100%',
+    height: '100%',
+    borderRadius: 12,
+  },
+  recommendationsCard: {
+    backgroundColor: '#FEF3C7',
+    padding: 16,
+    borderRadius: 16,
+    marginBottom: 24,
+  },
+  recommendationsHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginBottom: 8,
+  },
+  recommendationsTitle: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: '#92400E',
+    marginLeft: 6,
+  },
+  recommendationText: {
+    fontSize: 12,
+    color: '#B45309',
+    marginTop: 4,
+    lineHeight: 18,
+  },
+  itemExp: {
+    fontSize: 9,
+    color: '#6B7280',
+    textAlign: 'center',
+    marginTop: 2,
+    marginBottom: 8,
+    paddingHorizontal: 4,
   },
   avatarFloatingLeft: {
     position: 'absolute',

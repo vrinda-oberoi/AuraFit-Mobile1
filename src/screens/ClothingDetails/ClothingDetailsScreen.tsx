@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
   StyleSheet,
   View,
@@ -15,6 +15,7 @@ import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import ScreenContainer from '../../components/ScreenContainer';
 import AppHeader from '../../components/AppHeader';
+import { useAuth } from '../../context/AuthContext';
 
 const { width } = Dimensions.get('window');
 const SCREEN_PADDING = 20;
@@ -68,6 +69,8 @@ const DetailRow = ({ item }: { item: DetailItem }) => (
 );
 
 export default function ClothingDetailsScreen({ route, navigation }: any) {
+  const { refreshWardrobe } = useAuth();
+  const [isDeleting, setIsDeleting] = useState(false);
   const item: ClothingItem = route.params?.clothingItem;
 
   if (!item) {
@@ -92,9 +95,12 @@ export default function ClothingDetailsScreen({ route, navigation }: any) {
           style: "destructive",
           onPress: async () => {
             try {
+              setIsDeleting(true);
               await wardrobeService.deleteClothing(item._id);
+              await refreshWardrobe();
               navigation.goBack();
             } catch (error: any) {
+              setIsDeleting(false);
               Alert.alert("Error", error.message || "Failed to delete item");
             }
           }

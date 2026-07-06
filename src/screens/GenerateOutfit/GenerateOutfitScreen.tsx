@@ -1,4 +1,5 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
+import * as Location from 'expo-location';
 import {
   StyleSheet,
   View,
@@ -14,6 +15,8 @@ import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import ScreenContainer from '../../components/ScreenContainer';
 import AppHeader from '../../components/AppHeader';
+import aiService from '../../services/aiService';
+import weatherService from '../../services/weatherService';
 
 const { width } = Dimensions.get('window');
 const SCREEN_PADDING = 24;
@@ -87,6 +90,37 @@ export default function GenerateOutfitScreen({ navigation }: any) {
   const [destination, setDestination] = useState('');
   const [preferences, setPreferences] = useState('');
 
+  const [isDetecting, setIsDetecting] = useState(false);
+  const [detectedTemp, setDetectedTemp] = useState('');
+  const [detectedCondition, setDetectedCondition] = useState('');
+  const [locationName, setLocationName] = useState('');
+
+  const handleAutoDetect = async () => {
+    setWeather('Auto Detect');
+    setIsDetecting(true);
+    try {
+      const data = await weatherService.getWeather();
+      if (data) {
+         setDetectedTemp(`${data.temperature}°C`);
+         setDetectedCondition(data.condition);
+         setLocationName(data.locationName);
+      } else {
+         setWeather('Warm'); // fallback
+      }
+    } catch (error) {
+      console.log('Location error:', error);
+      setWeather('Warm'); // fallback
+    } finally {
+      setIsDetecting(false);
+    }
+  };
+
+  useEffect(() => {
+    if (weather === 'Auto Detect') {
+      handleAutoDetect();
+    }
+  }, []);
+
   return (
     <ScreenContainer style={styles.container}>
       <AppHeader
@@ -153,10 +187,17 @@ export default function GenerateOutfitScreen({ navigation }: any) {
         <SectionHeader 
           title="3. WEATHER" 
           showRight={
-            <View style={styles.detectingRow}>
-              <Text style={styles.detectingText}>Detecting location...</Text>
-              <MaterialCommunityIcons name="loading" size={12} color="#8B5CF6" />
-            </View>
+            isDetecting ? (
+              <View style={styles.detectingRow}>
+                <Text style={styles.detectingText}>Detecting location...</Text>
+                <MaterialCommunityIcons name="loading" size={12} color="#8B5CF6" />
+              </View>
+            ) : weather === 'Auto Detect' && detectedTemp ? (
+              <View style={styles.detectingRow}>
+                <Text style={styles.detectingText}>{detectedTemp} {detectedCondition}</Text>
+                <MaterialCommunityIcons name="check-circle" size={12} color="#10B981" />
+              </View>
+            ) : null
           }
         />
         <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.weatherScroll}>
@@ -173,7 +214,15 @@ export default function GenerateOutfitScreen({ navigation }: any) {
               icon={item.icon}
               title={item.label}
               isSelected={weather === item.id}
-              onPress={() => setWeather(item.id)}
+              onPress={() => {
+                if (item.id === 'Auto Detect') {
+                  handleAutoDetect();
+                } else {
+                  setWeather(item.id);
+                  setDetectedTemp('');
+                  setDetectedCondition('');
+                }
+              }}
             />
           ))}
         </ScrollView>
@@ -206,7 +255,20 @@ export default function GenerateOutfitScreen({ navigation }: any) {
         </View>
 
         {/* ACTION BUTTON */}
-        <TouchableOpacity style={styles.generateButton} activeOpacity={0.8} onPress={() => navigation.navigate('AILoading')}>
+        <TouchableOpacity 
+          style={styles.generateButton} 
+          activeOpacity={0.8} 
+          onPress={() => {
+            navigation.navigate('AILoading', {
+              generationParams: {
+                occasion,
+                weather: weather === 'Auto Detect' ? `${detectedTemp} ${detectedCondition}` : weather,
+                temperature: destination || locationName,
+                preferences: `${mood}, ${preferences}`,
+              }
+            });
+          }}
+        >
           <LinearGradient
             colors={['#8B5CF6', '#D946EF']}
             start={{ x: 0, y: 0 }}

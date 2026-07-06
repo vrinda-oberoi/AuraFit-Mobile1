@@ -5,7 +5,6 @@ import {
   Text,
   ScrollView,
   TouchableOpacity,
-  Image,
   TextInput,
   FlatList,
   Dimensions,
@@ -16,8 +15,11 @@ import {
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useNavigation, useFocusEffect } from '@react-navigation/native';
+import { Image } from 'expo-image';
 import ScreenContainer from '../../components/ScreenContainer';
 import AppHeader from '../../components/AppHeader';
+import Skeleton from '../../components/Skeleton';
+import EmptyState from '../../components/EmptyState';
 import wardrobeService, { ClothingItem } from '../../services/wardrobeService';
 
 const { width } = Dimensions.get('window');
@@ -64,7 +66,13 @@ const ClothingCard = ({ item }: { item: ClothingItem }) => {
   return (
     <View style={styles.clothingCard}>
       <View style={styles.imageContainer}>
-        <Image source={{ uri: item.image }} style={styles.productImage} />
+        <Image 
+          source={{ uri: item.image }} 
+          style={styles.productImage}
+          contentFit="cover"
+          cachePolicy="memory-disk"
+          transition={200}
+        />
         <TouchableOpacity style={styles.favoriteBtn}>
           <MaterialCommunityIcons 
             name={item.isFavorite ? "heart" : "heart-outline"} 

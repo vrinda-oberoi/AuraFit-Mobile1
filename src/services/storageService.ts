@@ -86,5 +86,55 @@ export const storageService = {
     } catch (error) {
       console.error('Error clearing storage:', error);
     }
+  },
+
+  /**
+   * Save generic string data securely
+   */
+  async saveData(key: string, value: string): Promise<void> {
+    try {
+      await SecureStore.setItemAsync(key, value);
+    } catch (error) {
+      console.error(`Error saving ${key} securely:`, error);
+    }
+  },
+
+  /**
+   * Load generic string data securely
+   */
+  async loadData(key: string): Promise<string | null> {
+    try {
+      return await SecureStore.getItemAsync(key);
+    } catch (error) {
+      console.error(`Error loading ${key} securely:`, error);
+      return null;
+    }
+  },
+
+  /**
+   * Save app preferences
+   */
+  async savePreferences(preferences: any): Promise<void> {
+    try {
+      const prefStr = JSON.stringify(preferences);
+      await SecureStore.setItemAsync('AuraFit_Preferences', prefStr);
+    } catch (error) {
+      console.error('Error saving preferences:', error);
+    }
+  },
+
+  /**
+   * Load app preferences
+   */
+  async loadPreferences(): Promise<any | null> {
+    try {
+      const prefStr = await SecureStore.getItemAsync('AuraFit_Preferences');
+      return prefStr ? JSON.parse(prefStr) : null;
+    } catch (error) {
+      console.error('Error loading preferences:', error);
+      return null;
+    }
   }
 };
+
+export default storageService;

@@ -4,13 +4,33 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import Colors from '../../theme/colors';
 
-export default function AILoadingScreen({ navigation }: any) {
+import outfitService from '../../services/outfitService';
+
+export default function AILoadingScreen({ route, navigation }: any) {
   useEffect(() => {
-    const timer = setTimeout(() => {
-      navigation.navigate('OutfitPreview');
-    }, 3000);
-    return () => clearTimeout(timer);
-  }, [navigation]);
+    let isMounted = true;
+    
+    const generate = async () => {
+      try {
+        const params = route.params?.generationParams || {};
+        const data = await outfitService.generateOutfit(params);
+        
+        if (isMounted) {
+          navigation.replace('OutfitPreview', { outfitData: data });
+        }
+      } catch (error: any) {
+        if (isMounted) {
+          navigation.goBack();
+          // Ideally show alert or toast
+          alert(error.message);
+        }
+      }
+    };
+
+    generate();
+
+    return () => { isMounted = false; };
+  }, [navigation, route.params]);
 
   return (
     <View style={styles.container}>

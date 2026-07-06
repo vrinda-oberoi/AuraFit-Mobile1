@@ -15,10 +15,12 @@ import {
 } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
 import wardrobeService from '../../services/wardrobeService';
+import aiService, { AIAnalysisResult } from '../../services/aiService';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import ScreenContainer from '../../components/ScreenContainer';
 import AppHeader from '../../components/AppHeader';
+import { useAuth } from '../../context/AuthContext';
 
 const { width } = Dimensions.get('window');
 const SCREEN_PADDING = 20;
@@ -68,6 +70,7 @@ const DropdownField = ({ label, placeholder, halfWidth = false, value, onChangeT
 );
 
 export default function AddClothingScreen({ route, navigation }: any) {
+  const { refreshWardrobe } = useAuth();
   const editingItem = route.params?.editingItem;
 
   const [itemName, setItemName] = useState(editingItem?.name || '');
@@ -83,17 +86,73 @@ export default function AddClothingScreen({ route, navigation }: any) {
   const [notes, setNotes] = useState(editingItem?.notes || '');
   const [imageUri, setImageUri] = useState<string | null>(editingItem?.image || null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isAnalyzing, setIsAnalyzing] = useState(false);
+  const [loadingPhase, setLoadingPhase] = useState('Analyzing Clothing...');
+  const [aiAnalysis, setAiAnalysis] = useState<AIAnalysisResult | null>(null);
+
+  const checkDuplicates = async (parsed: AIAnalysisResult) => {
+    try {
+      const wardrobe = await wardrobeService.getWardrobe();
+      const duplicate = wardrobe.find(item => {
+        const catMatch = item.category?.toLowerCase() === parsed.category?.toLowerCase();
+        const colorMatch = item.color?.toLowerCase() === parsed.colors?.[0]?.toLowerCase();
+        const fabricMatch = item.fabric?.toLowerCase() === parsed.fabric?.toLowerCase();
+        return catMatch && colorMatch && fabricMatch;
+      });
+      if (duplicate) {
+         Alert.alert('Duplicate Detected', 'This item looks similar to one already in your wardrobe.');
+      }
+    } catch (e) {} // Silent fail on duplicate check
+  };
 
   const pickImage = async () => {
     let result = await ImagePicker.launchImageLibraryAsync({
       mediaTypes: ImagePicker.MediaTypeOptions.Images,
       allowsEditing: true,
       aspect: [4, 5],
-      quality: 0.8,
+      quality: 0.5,
     });
 
     if (!result.canceled) {
-      setImageUri(result.assets[0].uri);
+      const uri = result.assets[0].uri;
+      setImageUri(uri);
+      
+      // AI Flow
+      setIsAnalyzing(true);
+      setLoadingPhase('Analyzing Clothing...');
+      try {
+        const interval = setInterval(() => {
+          setLoadingPhase(prev => {
+             if(prev === 'Analyzing Clothing...') return 'Detecting Colors...';
+             if(prev === 'Detecting Colors...') return 'Detecting Fabric...';
+             return 'Building Metadata...';
+          });
+        }, 1200);
+
+        const result = await aiService.analyzeClothingImage(uri);
+        clearInterval(interval);
+        
+        if (result) {
+          setAiAnalysis(result);
+          // Autofill
+          if (result.category && !itemName) setItemName(`${result.colors?.[0] || ''} ${result.category}`.trim());
+          if (result.category) setCategory(result.category);
+          if (result.colors?.length > 0) setColor(result.colors[0]);
+          if (result.style) setOccasion(result.style);
+          if (result.fabric) setMaterial(result.fabric);
+          if (result.pattern) setPattern(result.pattern);
+          if (result.sleeve) setSleeve(result.sleeve);
+          if (result.fit) setFit(result.fit);
+          if (result.brand) setBrand(result.brand);
+
+          // Check duplicates
+          await checkDuplicates(result);
+        }
+      } catch (error: any) {
+         Alert.alert('AI Analysis Failed', error.message || 'Could not auto-fill details.');
+      } finally {
+         setIsAnalyzing(false);
+      }
     }
   };
 
@@ -127,6 +186,7 @@ export default function AddClothingScreen({ route, navigation }: any) {
         Alert.alert('Success', 'Item added to wardrobe!');
       }
       
+      await refreshWardrobe();
       navigation.goBack();
     } catch (error: any) {
       Alert.alert('Error', error.message || 'Failed to add item');
@@ -177,6 +237,46 @@ export default function AddClothingScreen({ route, navigation }: any) {
               </View>
             )}
           </TouchableOpacity>
+
+          {/* AI Loader */}
+          {isAnalyzing && (
+            <View style={{ marginVertical: 20, padding: 24, backgroundColor: '#F3F4F6', borderRadius: 16, alignItems: 'center' }}>
+               <ActivityIndicator size="large" color="#8B5CF6" />
+               <Text style={{ marginTop: 12, fontSize: 16, fontWeight: '700', color: '#8B5CF6' }}>{loadingPhase}</Text>
+            </View>
+          )}
+
+          {/* AI Review Card */}
+          {aiAnalysis && !isAnalyzing && (
+            <View style={{ marginVertical: 20, padding: 20, backgroundColor: '#F5F3FF', borderRadius: 16, borderWidth: 1, borderColor: '#DDD6FE' }}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 12 }}>
+                <MaterialCommunityIcons name="star-four-points" size={24} color="#8B5CF6" />
+                <Text style={{ fontSize: 16, fontWeight: '800', color: '#1F2937', marginLeft: 8 }}>AI Detected Details</Text>
+                <View style={{ marginLeft: 'auto', backgroundColor: '#8B5CF6', paddingHorizontal: 8, paddingVertical: 4, borderRadius: 12 }}>
+                   <Text style={{ fontSize: 10, color: 'white', fontWeight: 'bold' }}>{Math.round(aiAnalysis.confidence * 100)}% Match</Text>
+                </View>
+              </View>
+              <Text style={{ fontSize: 14, color: '#4B5563', marginBottom: 12 }}>{aiAnalysis.description || 'This item matches several categories in your wardrobe.'}</Text>
+              
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+                {aiAnalysis.category && (
+                  <View style={{ backgroundColor: 'white', paddingHorizontal: 10, paddingVertical: 6, borderRadius: 8, borderWidth: 1, borderColor: '#E5E7EB' }}>
+                    <Text style={{ fontSize: 12, color: '#4B5563', fontWeight: '600' }}>{aiAnalysis.category}</Text>
+                  </View>
+                )}
+                {aiAnalysis.colors?.[0] && (
+                  <View style={{ backgroundColor: 'white', paddingHorizontal: 10, paddingVertical: 6, borderRadius: 8, borderWidth: 1, borderColor: '#E5E7EB' }}>
+                    <Text style={{ fontSize: 12, color: '#4B5563', fontWeight: '600' }}>{aiAnalysis.colors[0]}</Text>
+                  </View>
+                )}
+                {aiAnalysis.fabric && (
+                  <View style={{ backgroundColor: 'white', paddingHorizontal: 10, paddingVertical: 6, borderRadius: 8, borderWidth: 1, borderColor: '#E5E7EB' }}>
+                    <Text style={{ fontSize: 12, color: '#4B5563', fontWeight: '600' }}>{aiAnalysis.fabric}</Text>
+                  </View>
+                )}
+              </View>
+            </View>
+          )}
 
           {/* Form Card */}
           <View style={styles.formCard}>
@@ -231,7 +331,7 @@ export default function AddClothingScreen({ route, navigation }: any) {
               />
             </View>
           </View>
-
+          
           {/* Action Buttons */}
           <View style={styles.buttonContainer}>
             <TouchableOpacity activeOpacity={0.8} onPress={handleSave} disabled={isSubmitting}>
@@ -242,9 +342,9 @@ export default function AddClothingScreen({ route, navigation }: any) {
                 style={[styles.primaryButton, isSubmitting && { opacity: 0.7 }]}
               >
                 {isSubmitting ? (
-                  <ActivityIndicator color="white" />
+                   <ActivityIndicator color="white" />
                 ) : (
-                  <Text style={styles.primaryButtonText}>Save Item</Text>
+                   <Text style={styles.primaryButtonText}>Save to Wardrobe</Text>
                 )}
               </LinearGradient>
             </TouchableOpacity>

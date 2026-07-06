@@ -1,79 +1,30 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import {
   StyleSheet,
   View,
   Text,
   ScrollView,
-  TouchableOpacity,
-  Image,
-  Dimensions,
   Platform,
+  ActivityIndicator,
+  RefreshControl,
+  TextInput,
+  Alert,
+  TouchableOpacity,
+  Dimensions
 } from 'react-native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
+import { Image } from 'expo-image';
+import Toast from 'react-native-toast-message';
 import ScreenContainer from '../../components/ScreenContainer';
 import AppHeader from '../../components/AppHeader';
+import Skeleton from '../../components/Skeleton';
+import { useAuth } from '../../context/AuthContext';
+import plannerService, { Planner, PlannerDay } from '../../services/plannerService';
 
 const { width } = Dimensions.get('window');
 const SCREEN_PADDING = 20;
 const CARD_RADIUS = 24;
-
-// --- Dummy Data ---
-
-const WEEK_PLAN_DATA = [
-  { id: '1', day: 'Monday', date: '5 May', status: 'empty' },
-  { 
-    id: '2', 
-    day: 'Tuesday', 
-    date: '6 May', 
-    status: 'filled',
-    occasion: 'Casual',
-    weather: '26°C Cloudy',
-    description: 'Lavender Shirt, Beige Trousers, White Sneakers, Beige Handbag',
-    images: [
-      'https://images.unsplash.com/photo-1598033129183-c4f50c7176c8?auto=format&fit=crop&q=80&w=200',
-      'https://images.unsplash.com/photo-1594633312681-425c7b97ccd1?auto=format&fit=crop&q=80&w=200',
-      'https://images.unsplash.com/photo-1560769629-975ec94e6a86?auto=format&fit=crop&q=80&w=200',
-      'https://images.unsplash.com/photo-1584917865442-de89df76afd3?auto=format&fit=crop&q=80&w=200',
-    ],
-    isSaved: true
-  },
-  { id: '3', day: 'Wednesday', date: '7 May', status: 'empty' },
-  { 
-    id: '4', 
-    day: 'Thursday', 
-    date: '8 May', 
-    status: 'filled',
-    occasion: 'Party',
-    weather: '28°C Sunny',
-    description: 'Black Top, Brown Trousers, White Sneakers, Gold Earrings',
-    images: [
-      'https://images.unsplash.com/photo-1583743814966-8936f5b7be1a?auto=format&fit=crop&q=80&w=200',
-      'https://images.unsplash.com/photo-1594633312681-425c7b97ccd1?auto=format&fit=crop&q=80&w=200',
-      'https://images.unsplash.com/photo-1560769629-975ec94e6a86?auto=format&fit=crop&q=80&w=200',
-      'https://images.unsplash.com/photo-1630019051930-475820eb2e16?auto=format&fit=crop&q=80&w=200',
-    ],
-    isSaved: true
-  },
-  { 
-    id: '5', 
-    day: 'Friday', 
-    date: '9 May', 
-    status: 'filled',
-    occasion: 'College',
-    weather: '22°C Cloudy',
-    description: 'White Shirt, Blue Jeans, White Sneakers, Brown Bag',
-    images: [
-      'https://images.unsplash.com/photo-1521572163474-6864f9cf17ab?auto=format&fit=crop&q=80&w=200',
-      'https://images.unsplash.com/photo-1542272604-787c3835535d?auto=format&fit=crop&q=80&w=200',
-      'https://images.unsplash.com/photo-1560769629-975ec94e6a86?auto=format&fit=crop&q=80&w=200',
-      'https://images.unsplash.com/photo-1584917865442-de89df76afd3?auto=format&fit=crop&q=80&w=200',
-    ],
-    isSaved: true
-  },
-  { id: '6', day: 'Saturday', date: '10 May', status: 'empty' },
-  { id: '7', day: 'Sunday', date: '11 May', status: 'empty' },
-];
 
 // --- Reusable Components ---
 
@@ -85,54 +36,222 @@ const StatsCard = ({ value, label, color }: { value: string; label: string; colo
 );
 
 const EmptyDayCard = () => (
-  <TouchableOpacity style={styles.emptyCard} activeOpacity={0.7}>
+  <View style={styles.emptyCard}>
     <View style={styles.emptyCardBorder}>
       <View style={styles.plusIconCircle}>
-        <MaterialCommunityIcons name="plus" size={24} color="#8B5CF6" />
+        <MaterialCommunityIcons name="calendar-blank" size={24} color="#8B5CF6" />
       </View>
-      <Text style={styles.emptyCardText}>Add Outfit</Text>
+      <Text style={styles.emptyCardText}>No Outfit Planned</Text>
     </View>
-  </TouchableOpacity>
+  </View>
 );
 
-const FilledDayCard = ({ item }: { item: any }) => (
-  <TouchableOpacity style={styles.filledCard} activeOpacity={0.9}>
-    <View style={styles.filledContentRow}>
-      {/* Outfit Image Grid */}
-      <View style={styles.filledImageGrid}>
-        {item.images.slice(0, 4).map((img: string, idx: number) => (
-          <Image key={idx} source={{ uri: img }} style={styles.outfitThumb} />
-        ))}
-      </View>
+const FilledDayCard = ({ item, onView, onStatusChange, onRemove, onNotesChange }: { item: PlannerDay; onView: () => void; onStatusChange: (s: string) => void; onRemove: () => void; onNotesChange: (n: string) => void }) => {
+  const images = [];
+  if (item.outfit?.top?.image) images.push(item.outfit.top.image);
+  if (item.outfit?.bottom?.image) images.push(item.outfit.bottom.image);
+  if (item.outfit?.shoes?.image || item.outfit?.footwear?.image) images.push(item.outfit.shoes?.image || item.outfit.footwear?.image);
+  if (item.outfit?.accessory?.image) images.push(item.outfit.accessory.image);
+  if (item.outfit?.outerwear?.image) images.push(item.outfit.outerwear.image);
+  
+  const displayImages = images.slice(0, 4);
+  const description = [item.outfit?.top?.name, item.outfit?.bottom?.name].filter(Boolean).join(', ') + '...';
 
-      {/* Info Section */}
-      <View style={styles.filledInfo}>
-        <View style={styles.badgeRow}>
-          <View style={styles.occasionBadge}>
-            <Text style={styles.occasionText}>{item.occasion}</Text>
+  const [notes, setNotes] = useState(item.notes);
+
+  return (
+    <View style={styles.filledCard}>
+      <TouchableOpacity activeOpacity={0.9} onPress={onView}>
+        <View style={styles.filledContentRow}>
+          <View style={styles.filledImageGrid}>
+            {displayImages.map((img: string, idx: number) => (
+              <Image 
+                key={idx} 
+                source={{ uri: img || 'https://via.placeholder.com/200' }} 
+                style={styles.outfitThumb} 
+                contentFit="cover"
+                cachePolicy="memory-disk"
+                transition={200}
+              />
+            ))}
           </View>
-          <View style={styles.weatherBadge}>
-            <MaterialCommunityIcons name="weather-partly-cloudy" size={14} color="#8B5CF6" />
-            <Text style={styles.weatherText}>{item.weather}</Text>
+          <View style={styles.filledInfo}>
+            <View style={styles.badgeRow}>
+              <View style={styles.occasionBadge}>
+                <Text style={styles.occasionText}>{item.occasion}</Text>
+              </View>
+              <View style={styles.weatherBadge}>
+                <MaterialCommunityIcons name="weather-partly-cloudy" size={14} color="#8B5CF6" />
+                <Text style={styles.weatherText}>{item.weather || 'Any'}</Text>
+              </View>
+            </View>
+            <Text style={styles.outfitDescription} numberOfLines={2}>{description}</Text>
           </View>
+          <MaterialCommunityIcons name="chevron-right" size={24} color="#9CA3AF" />
         </View>
-
-        <Text style={styles.outfitDescription} numberOfLines={2}>
-          {item.description}
-        </Text>
-
-        <View style={styles.savedBadge}>
-          <MaterialCommunityIcons name="heart" size={12} color="#EC4899" />
-          <Text style={styles.savedText}>Saved Look</Text>
+      </TouchableOpacity>
+      
+      {/* Actions row */}
+      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 12, paddingHorizontal: 4 }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+           <TouchableOpacity 
+              style={{ flexDirection: 'row', alignItems: 'center', marginRight: 16 }}
+              onPress={() => onStatusChange(item.status === 'Worn' ? 'Planned' : 'Worn')}
+           >
+              <MaterialCommunityIcons name={item.status === 'Worn' ? 'check-circle' : 'check-circle-outline'} size={20} color={item.status === 'Worn' ? '#10B981' : '#9CA3AF'} />
+              <Text style={{ marginLeft: 4, color: item.status === 'Worn' ? '#10B981' : '#6B7280', fontSize: 12 }}>{item.status === 'Worn' ? 'Worn' : 'Mark Worn'}</Text>
+           </TouchableOpacity>
+           <TouchableOpacity 
+              style={{ flexDirection: 'row', alignItems: 'center' }}
+              onPress={() => onStatusChange(item.status === 'Skipped' ? 'Planned' : 'Skipped')}
+           >
+              <MaterialCommunityIcons name={item.status === 'Skipped' ? 'close-circle' : 'close-circle-outline'} size={20} color={item.status === 'Skipped' ? '#EF4444' : '#9CA3AF'} />
+              <Text style={{ marginLeft: 4, color: item.status === 'Skipped' ? '#EF4444' : '#6B7280', fontSize: 12 }}>{item.status === 'Skipped' ? 'Skipped' : 'Skip'}</Text>
+           </TouchableOpacity>
         </View>
+        <TouchableOpacity onPress={onRemove}>
+          <MaterialCommunityIcons name="trash-can-outline" size={20} color="#EF4444" />
+        </TouchableOpacity>
       </View>
-
-      <MaterialCommunityIcons name="chevron-right" size={24} color="#9CA3AF" />
+      
+      {/* Notes */}
+      <View style={{ marginTop: 12, borderTopWidth: 1, borderTopColor: '#F3F4F6', paddingTop: 12 }}>
+         <TextInput
+            placeholder="Add notes (e.g. Gym Day, Presentation)..."
+            style={{ fontSize: 12, color: '#4B5563', padding: 4, backgroundColor: '#F9FAFB', borderRadius: 8 }}
+            value={notes}
+            onChangeText={setNotes}
+            onBlur={() => onNotesChange(notes)}
+         />
+      </View>
     </View>
-  </TouchableOpacity>
-);
+  );
+};
 
 export default function WeeklyPlannerScreen({ navigation }: any) {
+  const { planner, isDataLoading, refreshPlanner } = useAuth();
+  const [isRefreshing, setIsRefreshing] = useState(false);
+  const [isGenerating, setIsGenerating] = useState(false);
+
+  const fetchPlanner = async () => {
+    try {
+      await refreshPlanner();
+    } catch (error: any) {
+      Toast.show({ type: 'error', text1: error.message });
+    } finally {
+      setIsRefreshing(false);
+    }
+  };
+
+  const onRefresh = useCallback(() => {
+    setIsRefreshing(true);
+    fetchPlanner();
+  }, []);
+
+  const handleGenerateWeek = async () => {
+    setIsGenerating(true);
+    try {
+      await plannerService.generateWeek();
+      await refreshPlanner();
+      Toast.show({ type: 'success', text1: 'AI has planned your week!' });
+    } catch (error: any) {
+      Toast.show({ type: 'error', text1: error.message });
+    } finally {
+      setIsGenerating(false);
+    }
+  };
+
+  const handleStatusChange = async (dayId: string, newStatus: string) => {
+    if (!planner) return;
+    try {
+      await plannerService.updateDay(dayId, { status: newStatus as any });
+      await refreshPlanner();
+    } catch (error: any) {
+      Alert.alert('Error', error.message);
+    }
+  };
+  
+  const handleNotesChange = async (dayId: string, newNotes: string) => {
+    if (!planner) return;
+    try {
+      await plannerService.updateDay(dayId, { notes: newNotes });
+      await refreshPlanner();
+    } catch (error: any) {
+      Alert.alert('Error', error.message);
+    }
+  };
+
+  const handleRemove = (dayId: string) => {
+    Alert.alert('Clear Day', 'Remove this outfit from your planner?', [
+      { text: 'Cancel', style: 'cancel' },
+      { text: 'Clear', style: 'destructive', onPress: async () => {
+          try {
+            await plannerService.clearDay(dayId);
+            await refreshPlanner();
+          } catch (error: any) {
+            Alert.alert('Error', error.message);
+          }
+      }}
+    ]);
+  };
+
+  const handleView = (item: PlannerDay) => {
+    if (!item.outfit) return;
+    const outfitData = {
+      outfit: {
+        top: item.outfit.top ? { clothingItem: item.outfit.top } : null,
+        bottom: item.outfit.bottom ? { clothingItem: item.outfit.bottom } : null,
+        shoes: item.outfit.shoes || item.outfit.footwear ? { clothingItem: item.outfit.shoes || item.outfit.footwear } : null,
+        accessories: item.outfit.accessory ? { clothingItem: item.outfit.accessory } : null,
+        outerwear: item.outfit.outerwear ? { clothingItem: item.outfit.outerwear } : null,
+      },
+      analysis: {
+        overallScore: item.outfit.overallScore || 90,
+        summary: item.outfit.explanations?.length > 0 ? item.outfit.explanations[0] : 'Planned Outfit',
+        breakdown: { Weather: 90, Color: 90, Occasion: 90, Style: 90, Comfort: 90 },
+      }
+    };
+    navigation.navigate('OutfitPreview', {
+      outfitData,
+      generationParams: { occasion: item.occasion, weather: item.weather },
+      isSavedView: true
+    });
+  };
+
+  if (isDataLoading && !isRefreshing) {
+    return (
+      <ScreenContainer style={styles.container}>
+        <AppHeader showBack={true} showLogo={true} showMore={true} onBackPress={() => navigation.goBack()} />
+        <ScrollView style={styles.scrollContent}>
+          <View style={styles.titleSection}>
+            <Skeleton height={32} width="50%" style={{ marginBottom: 8 }} />
+            <Skeleton height={14} width="80%" />
+          </View>
+          <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginBottom: 20 }}>
+            <Skeleton height={80} style={{ flex: 1, marginHorizontal: 4 }} borderRadius={16} />
+            <Skeleton height={80} style={{ flex: 1, marginHorizontal: 4 }} borderRadius={16} />
+            <Skeleton height={80} style={{ flex: 1, marginHorizontal: 4 }} borderRadius={16} />
+          </View>
+          {[1, 2, 3].map(key => (
+            <View key={key} style={{ marginBottom: 20 }}>
+              <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginBottom: 12 }}>
+                <Skeleton height={20} width={100} />
+                <Skeleton height={14} width={80} />
+              </View>
+              <View style={styles.filledCard}>
+                <Skeleton height={120} borderRadius={16} />
+              </View>
+            </View>
+          ))}
+        </ScrollView>
+      </ScreenContainer>
+    );
+  }
+
+  const plannedDays = planner?.days?.filter((d: any) => d.outfit).length || 0;
+  const completedDays = planner?.days?.filter((d: any) => d.status === 'Worn').length || 0;
+  const skippedDays = planner?.days?.filter((d: any) => d.status === 'Skipped').length || 0;
+
   return (
     <ScreenContainer style={styles.container}>
       <AppHeader
@@ -144,6 +263,7 @@ export default function WeeklyPlannerScreen({ navigation }: any) {
 
       <ScrollView 
         showsVerticalScrollIndicator={false}
+        refreshControl={<RefreshControl refreshing={isRefreshing} onRefresh={onRefresh} tintColor="#8B5CF6" />}
         contentContainerStyle={styles.scrollContent}
       >
         {/* Title Section */}
@@ -154,74 +274,70 @@ export default function WeeklyPlannerScreen({ navigation }: any) {
               Plan your outfits ahead — assign a saved look to each day
             </Text>
           </View>
-          <View style={styles.titleActions}>
-            <TouchableOpacity activeOpacity={0.8}>
-              <LinearGradient
-                colors={['#8B5CF6', '#D946EF']}
-                start={{ x: 0, y: 0 }}
-                end={{ x: 1, y: 0 }}
-                style={styles.autoFillBtn}
-              >
-                <Text style={styles.autoFillText}>Auto Fill Week</Text>
-              </LinearGradient>
-            </TouchableOpacity>
-            <TouchableOpacity style={styles.clearAllBtn}>
-              <Text style={styles.clearAllText}>Clear All</Text>
-            </TouchableOpacity>
-          </View>
-        </View>
-
-        {/* Week Navigator */}
-        <View style={styles.weekNavigator}>
-          <TouchableOpacity style={styles.navArrow}>
-            <MaterialCommunityIcons name="chevron-left" size={24} color="#8B5CF6" />
-          </TouchableOpacity>
-          <View style={styles.dateContainer}>
-            <Text style={styles.dateRangeText}>5 – 11 May, 2025</Text>
-            <MaterialCommunityIcons name="calendar-range" size={18} color="#8B5CF6" style={{ marginLeft: 8 }} />
-          </View>
-          <TouchableOpacity style={styles.navArrow}>
-            <MaterialCommunityIcons name="chevron-right" size={24} color="#8B5CF6" />
-          </TouchableOpacity>
         </View>
 
         {/* Statistics Cards */}
         <View style={styles.statsRow}>
-          <StatsCard value="2" label="Days Planned" color="#8B5CF6" />
-          <StatsCard value="5" label="Days Remaining" color="#EC4899" />
-          <StatsCard value="0" label="Not Assigned" color="#FBBF24" />
+          <StatsCard value={`${plannedDays}/7`} label="Planned" color="#8B5CF6" />
+          <StatsCard value={completedDays.toString()} label="Completed" color="#10B981" />
+          <StatsCard value={skippedDays.toString()} label="Skipped" color="#EF4444" />
         </View>
 
-        {/* Weekly Planner List */}
-        <View style={styles.plannerList}>
-          {WEEK_PLAN_DATA.map((item) => (
-            <View key={item.id} style={styles.dayEntry}>
-              <View style={styles.dayLabelContainer}>
-                <Text style={styles.dayName}>{item.day}</Text>
-                <Text style={styles.dayDate}>{item.date}</Text>
-              </View>
-              {item.status === 'filled' ? <FilledDayCard item={item} /> : <EmptyDayCard />}
-            </View>
-          ))}
-        </View>
-
-        {/* Generate Outfit CTA */}
-        <TouchableOpacity activeOpacity={0.9} style={styles.generateCta} onPress={() => navigation.navigate('MainTabs', { screen: 'GenerateTab' })}>
-          <LinearGradient
-            colors={['#8B5CF6', '#D946EF']}
-            start={{ x: 0, y: 0 }}
+        {/* Generate AI Button */}
+        <TouchableOpacity 
+          style={styles.generateBtn}
+          onPress={handleGenerateWeek}
+          disabled={isGenerating}
+        >
+          <LinearGradient 
+            colors={['#8B5CF6', '#D946EF']} 
+            start={{ x: 0, y: 0 }} 
             end={{ x: 1, y: 0 }}
             style={styles.generateGradient}
           >
-            <View style={styles.generateIconContainer}>
-              <MaterialCommunityIcons name="star-four-points" size={24} color="white" />
-            </View>
-            <View style={styles.generateTextContainer}>
-              <Text style={styles.generateTitle}>Generate New Outfit</Text>
-              <Text style={styles.generateSubtitle}>For any day</Text>
-            </View>
+            {isGenerating ? (
+              <ActivityIndicator color="white" />
+            ) : (
+              <>
+                <MaterialCommunityIcons name="magic-staff" size={22} color="white" />
+                <Text style={styles.generateText}>✨ Generate My Week</Text>
+              </>
+            )}
           </LinearGradient>
         </TouchableOpacity>
+
+        {/* Days List */}
+        <View style={styles.plannerList}>
+          {planner?.days?.map((dayItem: any) => (
+            <View key={dayItem.date} style={styles.dayEntry}>
+              {/* Day Header */}
+              <View style={{flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12}}>
+                <View style={styles.dayLabelContainer}>
+                  <Text style={styles.dayName}>{dayItem.dayOfWeek}</Text>
+                  <Text style={styles.dayDate}>{new Date(dayItem.date).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}</Text>
+                </View>
+                {dayItem.status !== 'Planned' && (
+                   <Text style={{ fontSize: 12, color: dayItem.status === 'Worn' ? '#10B981' : '#EF4444', fontWeight: 'bold' }}>
+                     {dayItem.status}
+                   </Text>
+                )}
+              </View>
+
+              {/* Day Card */}
+              {dayItem.outfit ? (
+                <FilledDayCard 
+                  item={dayItem} 
+                  onView={() => handleView(dayItem)}
+                  onStatusChange={(s) => handleStatusChange(dayItem.date, s)}
+                  onRemove={() => handleRemove(dayItem.date)}
+                  onNotesChange={(n) => handleNotesChange(dayItem.date, n)}
+                />
+              ) : (
+                <EmptyDayCard />
+              )}
+            </View>
+          ))}
+        </View>
 
         <View style={{ height: 120 }} />
       </ScrollView>
@@ -382,6 +498,23 @@ const styles = StyleSheet.create({
     color: '#9CA3AF',
     textAlign: 'center',
   },
+  generateBtn: {
+    marginBottom: 24,
+    borderRadius: 16,
+    overflow: 'hidden',
+  },
+  generateGradient: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 16,
+    gap: 8,
+  },
+  generateText: {
+    color: 'white',
+    fontSize: 16,
+    fontWeight: '800',
+  },
   plannerList: {
     gap: 24,
     marginBottom: 32,
@@ -517,11 +650,6 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.2,
     shadowRadius: 15,
     elevation: 8,
-  },
-  generateGradient: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    padding: 24,
   },
   generateIconContainer: {
     width: 48,

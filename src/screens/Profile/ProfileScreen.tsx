@@ -8,6 +8,7 @@ import {
   Image,
   Dimensions,
   Platform,
+  ActivityIndicator,
 } from 'react-native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -28,12 +29,18 @@ const SectionHeader = ({ title, rightElement }: { title: string; rightElement?: 
   </View>
 );
 
-const ProfileStat = ({ icon, value, label, color }: { icon: any; value: string; label: string; color: string }) => (
+const ProfileStat = ({ icon, value, label, color, isLoading }: { icon: any; value: string; label: string; color: string; isLoading?: boolean }) => (
   <View style={styles.statCard}>
     <View style={[styles.statIconBg, { backgroundColor: `${color}10` }]}>
       <MaterialCommunityIcons name={icon} size={22} color={color} />
     </View>
-    <Text style={styles.statValue}>{value}</Text>
+    {isLoading ? (
+      <View style={{ height: 24, justifyContent: 'center' }}>
+         <ActivityIndicator size="small" color={color} />
+      </View>
+    ) : (
+      <Text style={styles.statValue}>{value}</Text>
+    )}
     <Text style={styles.statLabel}>{label}</Text>
   </View>
 );
@@ -68,7 +75,12 @@ const QuickActionCard = ({ icon, label, onPress }: { icon: any; label: string; o
 // --- Main Screen ---
 
 export default function ProfileScreen({ navigation }: any) {
-  const { user } = useAuth();
+  const { user, wardrobe, outfits, planner, isDataLoading } = useAuth();
+  
+  const totalItems = wardrobe?.length || 0;
+  const savedOutfits = outfits?.filter(o => o.favorite)?.length || 0;
+  const plannedOutfits = planner?.days?.filter((d: any) => d.outfit)?.length || 0;
+  const outfitsGenerated = outfits?.length || 0;
 
   return (
     <ScreenContainer style={styles.container}>
@@ -139,10 +151,10 @@ export default function ProfileScreen({ navigation }: any) {
 
         {/* Stats Grid */}
         <View style={styles.statsGrid}>
-          <ProfileStat icon="tshirt-crew-outline" value="24" label="Total Items" color="#8B5CF6" />
-          <ProfileStat icon="heart-outline" value="9" label="Saved Outfits" color="#EC4899" />
-          <ProfileStat icon="calendar-check-outline" value="5" label="Planned Outfits" color="#F59E0B" />
-          <ProfileStat icon="star-four-points-outline" value="21" label="Outfits Generated" color="#3B82F6" />
+          <ProfileStat icon="tshirt-crew-outline" value={totalItems.toString()} label="Total Items" color="#8B5CF6" isLoading={isDataLoading} />
+          <ProfileStat icon="heart-outline" value={savedOutfits.toString()} label="Saved Outfits" color="#EC4899" isLoading={isDataLoading} />
+          <ProfileStat icon="calendar-check-outline" value={plannedOutfits.toString()} label="Planned Outfits" color="#F59E0B" isLoading={isDataLoading} />
+          <ProfileStat icon="star-four-points-outline" value={outfitsGenerated.toString()} label="Outfits Generated" color="#3B82F6" isLoading={isDataLoading} />
         </View>
 
         {/* Body Measurements Section */}
